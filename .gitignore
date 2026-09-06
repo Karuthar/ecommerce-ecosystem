@@ -53,3 +53,11 @@ vitest.config.*.timestamp*
 # Next.js
 .next
 out
+
+# Environment files - NEVER commit these
+.env
+.env.local
+.env.*.local
+
+# BUT allow the example template
+!.env.example
