@@ -49,3 +49,6 @@ coverage/
 # Misc
 *.pem
 *.key
+
+# Generated Prisma client
+src/generated/

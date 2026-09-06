@@ -11,7 +11,9 @@ import { PrismaService } from '../prisma/prisma.service';
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.register({
       secret: process.env.JWT_SECRET || 'finje-secret-key-change-in-production',
-      signOptions: { expiresIn: process.env.JWT_EXPIRES_IN || '7d' },
+      signOptions: { 
+        expiresIn: (process.env.JWT_EXPIRES_IN || '7d') as any,
+      },
     }),
   ],
   providers: [AuthService, AuthResolver, JwtStrategy, PrismaService],

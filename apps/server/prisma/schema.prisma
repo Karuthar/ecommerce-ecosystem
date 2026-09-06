@@ -21,8 +21,32 @@ model User {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
+  products      Product[]
+
   @@index([email])
   @@index([username])
+}
+
+model Product {
+  id          String    @id @default(cuid())
+  name        String
+  description String?
+  price       Float
+  currency    String    @default("USD")
+  category    String
+  subCategory String?
+  quantity    Int       @default(0)
+  imageUrls   String[]
+  isActive    Boolean   @default(true)
+  isDigital   Boolean   @default(false)
+  sellerId    String
+  seller      User      @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([sellerId])
+  @@index([category])
+  @@index([isActive])
 }
 
 enum Role {
