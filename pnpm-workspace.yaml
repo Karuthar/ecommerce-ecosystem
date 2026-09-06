@@ -1,5 +1,24 @@
 packages:
   - 'packages/*'
+  - 'libs/*'
+  - 'client'
+  - 'admin'
+  - 'apps/*'
+allowBuilds:
+  '@parcel/watcher': true
+  core-js: true
+  nx: true
+  sharp: false
+  unrs-resolver: true
+  '@nestjs/core': false
+  esbuild: true
+  msgpackr-extract: true
+  workerd: true
+  bcrypt: true
+  '@apollo/protobufjs': true
+  '@swc/core': set this to true or false
+  '@prisma/engines': set this to true or false
+  prisma: set this to true or false
 minimumReleaseAgeExclude:
   - '@nx/devkit@23.2.0'
   - '@nx/js@23.2.0'
@@ -14,4 +33,5 @@ minimumReleaseAgeExclude:
   - '@nx/nx-win32-arm64-msvc@23.2.0'
   - '@nx/nx-win32-x64-msvc@23.2.0'
   - '@nx/workspace@23.2.0'
-  - nx@23.2.0
+  - 'nx@23.2.0'
+  - '@nx/vitest@23.2.0'

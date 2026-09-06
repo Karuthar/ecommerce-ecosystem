@@ -1,0 +1,33 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  username      String    @unique
+  passwordHash  String
+  firstName     String    @default("")
+  lastName      String    @default("")
+  phoneNumber   String?
+  role          Role      @default(USER)
+  isActive      Boolean   @default(true)
+  isKYCVerified Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([email])
+  @@index([username])
+}
+
+enum Role {
+  USER
+  SELLER
+  DELIVERY_PARTNER
+  ADMIN
+}

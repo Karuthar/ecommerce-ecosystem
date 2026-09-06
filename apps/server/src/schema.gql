@@ -1,0 +1,24 @@
+type User {
+  id: ID!
+  email: String!
+  username: String!
+  firstName: String
+  lastName: String
+  role: String!
+  isKYCVerified: Boolean!
+}
+
+type AuthPayload {
+  access_token: String!
+  user: User!
+}
+
+type Query {
+  hello: String!
+  me(id: ID!): User
+}
+
+type Mutation {
+  register(email: String!, username: String!, password: String!): AuthPayload!
+  login(email: String!, password: String!): AuthPayload!
+}

@@ -1,0 +1,76 @@
+type User {
+  id: ID!
+  email: String!
+  username: String!
+  firstName: String
+  lastName: String
+  role: String!
+  isKYCVerified: Boolean!
+}
+
+type AuthPayload {
+  access_token: String!
+  user: User!
+}
+
+type Product {
+  id: ID!
+  name: String!
+  description: String
+  price: Float!
+  currency: String!
+  category: String!
+  quantity: Int!
+  imageUrls: [String!]!
+  store: Store!
+}
+
+type Store {
+  id: ID!
+  name: String!
+  description: String
+  rating: Float!
+  products: [Product!]!
+}
+
+type Order {
+  id: ID!
+  orderNumber: String!
+  status: String!
+  totalAmount: Float!
+  items: [OrderItem!]!
+}
+
+type OrderItem {
+  id: ID!
+  productName: String!
+  quantity: Int!
+  price: Float!
+  total: Float!
+}
+
+type Query {
+  me: User
+  products(category: String, search: String): [Product!]!
+  product(id: ID!): Product
+  store(id: ID!): Store
+  myOrders: [Order!]!
+}
+
+type Mutation {
+  register(email: String!, username: String!, password: String!): AuthPayload!
+  login(email: String!, password: String!): AuthPayload!
+  createStore(name: String!, description: String): Store!
+  createProduct(input: CreateProductInput!): Product!
+  createOrder: Order!
+  addToCart(productId: ID!, quantity: Int!): Order!
+}
+
+input CreateProductInput {
+  name: String!
+  description: String
+  price: Float!
+  category: String!
+  quantity: Int!
+  imageUrls: [String!]!
+}
