@@ -85,6 +85,25 @@ type OrderType {
   items: [OrderItemType!]!
 }
 
+type WalletType {
+  id: ID!
+  balance: Float!
+  currency: String!
+  isActive: Boolean!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type TransactionType {
+  id: ID!
+  type: String!
+  amount: Float!
+  description: String!
+  referenceId: String
+  status: String!
+  createdAt: DateTime!
+}
+
 type Query {
   hello: String!
   me: UserType!
@@ -94,6 +113,8 @@ type Query {
   myCart: CartType!
   myOrders: [OrderType!]!
   order(id: String!): OrderType!
+  myWallet: WalletType!
+  myTransactions: [TransactionType!]!
 }
 
 type Mutation {
@@ -108,6 +129,7 @@ type Mutation {
   clearCart: CartType!
   checkout(shippingAddress: String, notes: String): OrderType!
   cancelOrder(id: String!): OrderType!
+  fundWallet(amount: Float!, description: String): WalletType!
 }
 
 input CreateProductInput {
