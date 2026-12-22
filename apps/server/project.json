@@ -14,10 +14,12 @@
       }
     },
     "serve": {
-      "executor": "@nx/js:node",
+      "executor": "nx:run-commands",
       "options": {
-        "buildTarget": "server:build"
-      }
+        "command": "node dist/apps/server/src/main.js",
+        "cwd": "."
+      },
+      "dependsOn": ["build"]
     }
   }
 }

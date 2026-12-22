@@ -16,9 +16,9 @@ allowBuilds:
   workerd: true
   bcrypt: true
   '@apollo/protobufjs': true
-  '@swc/core': set this to true or false
-  '@prisma/engines': set this to true or false
-  prisma: set this to true or false
+  '@swc/core': false
+  '@prisma/engines': true
+  prisma: false
 minimumReleaseAgeExclude:
   - '@nx/devkit@23.2.0'
   - '@nx/js@23.2.0'
