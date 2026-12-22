@@ -2,7 +2,15 @@
   "name": "@org/source",
   "version": "0.0.0",
   "license": "MIT",
-  "scripts": {},
+  "scripts": {
+    "dev": "nx run-many --target=serve --projects=server,client --parallel=2",
+    "dev:server": "nx serve server",
+    "dev:client": "nx serve client",
+    "build": "nx run-many --target=build --all",
+    "prisma:generate": "pnpm --dir apps/server exec prisma generate",
+    "prisma:migrate": "pnpm --dir apps/server exec prisma migrate dev",
+    "prisma:studio": "pnpm --dir apps/server exec prisma studio"
+  },
   "private": true,
   "devDependencies": {
     "@babel/core": "^7.14.5",
@@ -42,10 +50,10 @@
   },
   "dependencies": {
     "@apollo/server": "^5.5.1",
-    "@as-integrations/express5": "^2.0.0",
+    "@as-integrations/express5": "^1.1.0",
     "@nestjs/apollo": "^14.0.0",
-    "@nestjs/common": "^12",
-    "@nestjs/core": "^12",
+    "@nestjs/common": "^12.7.5",
+    "@nestjs/core": "^12.7.5",
     "@nestjs/graphql": "^14.0.0",
     "@nestjs/platform-express": "^12.7.6",
     "axios": "^1.6.0",
