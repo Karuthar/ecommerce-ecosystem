@@ -1,21 +1,17 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+
+type CreditType = 'DEPOSIT' | 'ESCROW_RELEASE' | 'REFUND' | 'TRANSFER' | 'COMMISSION' | 'PAYMENT';
 
 @Injectable()
 export class WalletService {
   constructor(private prisma: PrismaService) {}
 
   private async getOrCreateWallet(userId: string) {
-    let wallet = await this.prisma.wallet.findUnique({
-      where: { userId },
-    });
-
+    let wallet = await this.prisma.wallet.findUnique({ where: { userId } });
     if (!wallet) {
-      wallet = await this.prisma.wallet.create({
-        data: { userId },
-      });
+      wallet = await this.prisma.wallet.create({ data: { userId } });
     }
-
     return wallet;
   }
 
@@ -24,17 +20,12 @@ export class WalletService {
   }
 
   async fundWallet(userId: string, amount: number, description?: string) {
-    if (amount <= 0) {
-      throw new BadRequestException('Amount must be greater than 0');
-    }
-
+    if (amount <= 0) throw new BadRequestException('Amount must be greater than 0');
     const wallet = await this.getOrCreateWallet(userId);
-
     const updated = await this.prisma.wallet.update({
       where: { id: wallet.id },
       data: { balance: { increment: amount } },
     });
-
     await this.prisma.transaction.create({
       data: {
         walletId: wallet.id,
@@ -44,26 +35,17 @@ export class WalletService {
         status: 'COMPLETED',
       },
     });
-
     return updated;
   }
 
   async debitWallet(userId: string, amount: number, description: string, referenceId?: string) {
-    if (amount <= 0) {
-      throw new BadRequestException('Amount must be greater than 0');
-    }
-
+    if (amount <= 0) throw new BadRequestException('Amount must be greater than 0');
     const wallet = await this.getOrCreateWallet(userId);
-
-    if (wallet.balance < amount) {
-      throw new BadRequestException('Insufficient wallet balance');
-    }
-
+    if (wallet.balance < amount) throw new BadRequestException('Insufficient wallet balance');
     const updated = await this.prisma.wallet.update({
       where: { id: wallet.id },
       data: { balance: { decrement: amount } },
     });
-
     await this.prisma.transaction.create({
       data: {
         walletId: wallet.id,
@@ -74,22 +56,22 @@ export class WalletService {
         status: 'COMPLETED',
       },
     });
-
     return updated;
   }
 
-  async creditWallet(userId: string, amount: number, description: string, referenceId?: string, type: 'DEPOSIT' | 'ESCROW_RELEASE' | 'REFUND' | 'TRANSFER' = 'DEPOSIT') {
-    if (amount <= 0) {
-      throw new BadRequestException('Amount must be greater than 0');
-    }
-
+  async creditWallet(
+    userId: string,
+    amount: number,
+    description: string,
+    referenceId?: string,
+    type: CreditType = 'DEPOSIT',
+  ) {
+    if (amount <= 0) throw new BadRequestException('Amount must be greater than 0');
     const wallet = await this.getOrCreateWallet(userId);
-
     const updated = await this.prisma.wallet.update({
       where: { id: wallet.id },
       data: { balance: { increment: amount } },
     });
-
     await this.prisma.transaction.create({
       data: {
         walletId: wallet.id,
@@ -100,13 +82,11 @@ export class WalletService {
         status: 'COMPLETED',
       },
     });
-
     return updated;
   }
 
   async getTransactions(userId: string) {
     const wallet = await this.getOrCreateWallet(userId);
-
     return this.prisma.transaction.findMany({
       where: { walletId: wallet.id },
       orderBy: { createdAt: 'desc' },

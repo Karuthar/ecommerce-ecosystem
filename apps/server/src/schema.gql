@@ -61,18 +61,25 @@ type CartType {
 
 type OrderItemType {
   id: ID!
-  productId: String!
+  productId: String
   productName: String!
-  quantity: Int!
+  quantity: Float!
   price: Float!
   total: Float!
+  isErrand: Boolean!
+  errandNotes: String
 }
 
 type OrderType {
   id: ID!
   orderNumber: String!
+  userId: String!
   status: String!
+  orderType: String!
   totalAmount: Float!
+  goodsAmount: Float!
+  deliveryFee: Float!
+  platformFee: Float!
   currency: String!
   notes: String
   isPaid: Boolean!
@@ -104,6 +111,63 @@ type TransactionType {
   createdAt: DateTime!
 }
 
+type EscrowPayeeType {
+  id: ID!
+  userId: String!
+  amount: Float!
+  role: String!
+  released: Boolean!
+  releasedAt: DateTime
+}
+
+type EscrowType {
+  id: ID!
+  orderId: String!
+  buyerId: String!
+  status: String!
+  goodsAmount: Float!
+  deliveryFee: Float!
+  platformFee: Float!
+  totalAmount: Float!
+  currency: String!
+  invoiceIssuedAt: DateTime
+  invoiceAcknowledgedAt: DateTime
+  releasedAt: DateTime
+  disputedAt: DateTime
+  resolvedAt: DateTime
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  payees: [EscrowPayeeType!]!
+}
+
+type RiderProfileType {
+  id: ID!
+  userId: String!
+  isAvailable: Boolean!
+  currentLat: Float
+  currentLng: Float
+  vehicleType: String!
+  rating: Float!
+  totalDeliveries: Float!
+}
+
+type DeliveryType {
+  id: ID!
+  orderId: String!
+  riderId: String
+  status: String!
+  pickupLat: Float
+  pickupLng: Float
+  dropLat: Float
+  dropLng: Float
+  acceptedAt: DateTime
+  pickedUpAt: DateTime
+  deliveredAt: DateTime
+  receiptUrl: String
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
 type Query {
   hello: String!
   me: UserType!
@@ -115,6 +179,10 @@ type Query {
   order(id: String!): OrderType!
   myWallet: WalletType!
   myTransactions: [TransactionType!]!
+  myEscrows: [EscrowType!]!
+  escrow(id: String!): EscrowType!
+  availableDeliveries: [DeliveryType!]!
+  myDeliveries: [DeliveryType!]!
 }
 
 type Mutation {
@@ -128,8 +196,22 @@ type Mutation {
   removeFromCart(itemId: String!): CartType!
   clearCart: CartType!
   checkout(shippingAddress: String, notes: String): OrderType!
+  createErrandOrder(errandDescription: String!, estimatedGoodsAmount: Float!, deliveryFee: Float!, shippingAddress: String, notes: String): OrderType!
   cancelOrder(id: String!): OrderType!
   fundWallet(amount: Float!, description: String): WalletType!
+  createMarketplaceEscrow(orderId: String!): EscrowType!
+  createErrandEscrow(orderId: String!): EscrowType!
+  issueInvoice(escrowId: String!, goodsAmount: Float!, deliveryFee: Float): EscrowType!
+  acknowledgeInvoice(escrowId: String!): EscrowType!
+  releaseEscrow(escrowId: String!): EscrowType!
+  disputeEscrow(escrowId: String!, reason: String!): EscrowType!
+  resolveEscrow(escrowId: String!, refundBuyer: Boolean!): EscrowType!
+  registerRider(vehicleType: String): RiderProfileType!
+  updateRiderLocation(lat: Float!, lng: Float!, isAvailable: Boolean): RiderProfileType!
+  assignRider(deliveryId: String!): DeliveryType!
+  acceptDelivery(deliveryId: String!): DeliveryType!
+  markPickedUp(deliveryId: String!): DeliveryType!
+  markDelivered(deliveryId: String!, receiptUrl: String): DeliveryType!
 }
 
 input CreateProductInput {

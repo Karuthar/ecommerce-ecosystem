@@ -1,17 +1,17 @@
-import { ObjectType, Field, ID, Float, Int } from '@nestjs/graphql';
+import { ObjectType, Field, ID, Float } from '@nestjs/graphql';
 
 @ObjectType()
 export class OrderItemType {
   @Field(() => ID)
   id: string;
 
-  @Field()
-  productId: string;
+  @Field({ nullable: true })
+  productId?: string;
 
   @Field()
   productName: string;
 
-  @Field(() => Int)
+  @Field()
   quantity: number;
 
   @Field(() => Float)
@@ -19,6 +19,12 @@ export class OrderItemType {
 
   @Field(() => Float)
   total: number;
+
+  @Field()
+  isErrand: boolean;
+
+  @Field({ nullable: true })
+  errandNotes?: string;
 }
 
 @ObjectType()
@@ -30,10 +36,25 @@ export class OrderType {
   orderNumber: string;
 
   @Field()
+  userId: string;
+
+  @Field()
   status: string;
+
+  @Field()
+  orderType: string;
 
   @Field(() => Float)
   totalAmount: number;
+
+  @Field(() => Float)
+  goodsAmount: number;
+
+  @Field(() => Float)
+  deliveryFee: number;
+
+  @Field(() => Float)
+  platformFee: number;
 
   @Field()
   currency: string;

@@ -1,0 +1,73 @@
+import { ObjectType, Field, ID } from '@nestjs/graphql';
+
+@ObjectType()
+export class RiderProfileType {
+  @Field(() => ID)
+  id: string;
+
+  @Field()
+  userId: string;
+
+  @Field()
+  isAvailable: boolean;
+
+  @Field({ nullable: true })
+  currentLat?: number;
+
+  @Field({ nullable: true })
+  currentLng?: number;
+
+  @Field()
+  vehicleType: string;
+
+  @Field()
+  rating: number;
+
+  @Field()
+  totalDeliveries: number;
+}
+
+@ObjectType()
+export class DeliveryType {
+  @Field(() => ID)
+  id: string;
+
+  @Field()
+  orderId: string;
+
+  @Field({ nullable: true })
+  riderId?: string;
+
+  @Field()
+  status: string;
+
+  @Field({ nullable: true })
+  pickupLat?: number;
+
+  @Field({ nullable: true })
+  pickupLng?: number;
+
+  @Field({ nullable: true })
+  dropLat?: number;
+
+  @Field({ nullable: true })
+  dropLng?: number;
+
+  @Field({ nullable: true })
+  acceptedAt?: Date;
+
+  @Field({ nullable: true })
+  pickedUpAt?: Date;
+
+  @Field({ nullable: true })
+  deliveredAt?: Date;
+
+  @Field({ nullable: true })
+  receiptUrl?: string;
+
+  @Field()
+  createdAt: Date;
+
+  @Field()
+  updatedAt: Date;
+}

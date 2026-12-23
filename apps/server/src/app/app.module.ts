@@ -8,6 +8,8 @@ import { ProductsModule } from '../products/products.module';
 import { CartModule } from '../cart/cart.module';
 import { OrdersModule } from '../orders/orders.module';
 import { WalletModule } from '../wallet/wallet.module';
+import { EscrowModule } from '../escrow/escrow.module';
+import { DeliveryModule } from '../delivery/delivery.module';
 
 @Module({
   imports: [
@@ -23,6 +25,8 @@ import { WalletModule } from '../wallet/wallet.module';
     CartModule,
     OrdersModule,
     WalletModule,
+    EscrowModule,
+    DeliveryModule,
   ],
   providers: [AppResolver],
 })

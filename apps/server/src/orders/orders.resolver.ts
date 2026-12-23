@@ -1,4 +1,4 @@
-import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
+import { Args, Mutation, Query, Resolver, Float } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { OrdersService } from './orders.service';
 import { GqlAuthGuard } from '../auth/gql-auth.guard';
@@ -18,6 +18,27 @@ export class OrdersResolver {
   ) {
     const address = shippingAddress ? JSON.parse(shippingAddress) : null;
     return this.ordersService.checkout(user.id, address, notes);
+  }
+
+  @Mutation(() => OrderType)
+  @UseGuards(GqlAuthGuard)
+  async createErrandOrder(
+    @CurrentUser() user: any,
+    @Args('errandDescription') errandDescription: string,
+    @Args('estimatedGoodsAmount', { type: () => Float }) estimatedGoodsAmount: number,
+    @Args('deliveryFee', { type: () => Float }) deliveryFee: number,
+    @Args('shippingAddress', { nullable: true }) shippingAddress?: string,
+    @Args('notes', { nullable: true }) notes?: string,
+  ) {
+    const address = shippingAddress ? JSON.parse(shippingAddress) : null;
+    return this.ordersService.createErrandOrder(
+      user.id,
+      errandDescription,
+      estimatedGoodsAmount,
+      deliveryFee,
+      address,
+      notes,
+    );
   }
 
   @Query(() => [OrderType])

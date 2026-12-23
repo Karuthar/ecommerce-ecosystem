@@ -21,12 +21,29 @@ model User {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  products      Product[]
-  cart          Cart?
-  orders        Order[]
+  products        Product[]
+  cart            Cart?
+  orders          Order[]
+  wallet          Wallet?
+  riderProfile    RiderProfile?
+  riderDeliveries Delivery[] @relation("RiderDeliveries")
 
   @@index([email])
   @@index([username])
+}
+
+model RiderProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isAvailable     Boolean  @default(true)
+  currentLat      Float?
+  currentLng      Float?
+  vehicleType     String   @default("bicycle")
+  rating          Float    @default(0)
+  totalDeliveries Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 }
 
 model Product {
@@ -84,7 +101,11 @@ model Order {
   userId        String
   user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   status        OrderStatus   @default(PENDING)
+  orderType     OrderType     @default(MARKETPLACE)
   totalAmount   Float
+  goodsAmount   Float         @default(0)
+  deliveryFee   Float         @default(0)
+  platformFee   Float         @default(0)
   currency      String        @default("USD")
   shippingAddress Json?
   notes         String?
@@ -97,6 +118,8 @@ model Order {
   updatedAt     DateTime      @updatedAt
 
   items         OrderItem[]
+  escrow        Escrow?
+  delivery      Delivery?
 
   @@index([userId])
   @@index([orderNumber])
@@ -107,16 +130,115 @@ model OrderItem {
   id          String   @id @default(cuid())
   orderId     String
   order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId   String
-  product     Product  @relation(fields: [productId], references: [id])
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id])
   productName String
   quantity    Int
   price       Float
   total       Float
+  isErrand    Boolean  @default(false)
+  errandNotes String?
   createdAt   DateTime @default(now())
 
   @@index([orderId])
   @@index([productId])
+}
+
+model Wallet {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  balance   Float    @default(0)
+  currency  String   @default("USD")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transactions Transaction[]
+
+  @@index([userId])
+}
+
+model Transaction {
+  id          String            @id @default(cuid())
+  walletId    String
+  wallet      Wallet            @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  type        TransactionType
+  amount      Float
+  description String
+  referenceId String?
+  status      TransactionStatus @default(PENDING)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([walletId])
+  @@index([referenceId])
+}
+
+model Escrow {
+  id                     String       @id @default(cuid())
+  orderId                String       @unique
+  order                  Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  buyerId                String
+  status                 EscrowStatus @default(PENDING)
+  goodsAmount            Float        @default(0)
+  deliveryFee            Float        @default(0)
+  platformFee            Float        @default(0)
+  totalAmount            Float
+  currency               String       @default("USD")
+  invoiceIssuedAt        DateTime?
+  invoiceAcknowledgedAt  DateTime?
+  releaseConditions      Json?
+  contractRef            String?
+  releasedAt             DateTime?
+  disputedAt             DateTime?
+  resolvedAt             DateTime?
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
+
+  payees                 EscrowPayee[]
+
+  @@index([orderId])
+  @@index([buyerId])
+  @@index([status])
+}
+
+model EscrowPayee {
+  id         String    @id @default(cuid())
+  escrowId   String
+  escrow     Escrow    @relation(fields: [escrowId], references: [id], onDelete: Cascade)
+  userId     String
+  amount     Float
+  role       PayeeRole
+  released   Boolean   @default(false)
+  releasedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([escrowId])
+  @@index([userId])
+}
+
+model Delivery {
+  id          String         @id @default(cuid())
+  orderId     String         @unique
+  order       Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  riderId     String?
+  rider       User?          @relation("RiderDeliveries", fields: [riderId], references: [id])
+  status      DeliveryStatus @default(PENDING)
+  pickupLat   Float?
+  pickupLng   Float?
+  dropLat     Float?
+  dropLng     Float?
+  acceptedAt  DateTime?
+  pickedUpAt  DateTime?
+  deliveredAt DateTime?
+  receiptUrl  String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([orderId])
+  @@index([riderId])
+  @@index([status])
 }
 
 enum Role {
@@ -126,12 +248,64 @@ enum Role {
   ADMIN
 }
 
+enum OrderType {
+  MARKETPLACE
+  ERRAND
+}
+
 enum OrderStatus {
   PENDING
   PROCESSING
-  SHIPPED
+  ASSIGNED
+  IN_TRANSIT
   DELIVERED
   COMPLETED
   CANCELLED
   REFUNDED
+  DISPUTED
+}
+
+enum TransactionType {
+  DEPOSIT
+  WITHDRAWAL
+  PAYMENT
+  REFUND
+  ESCROW_FUND
+  ESCROW_RELEASE
+  COMMISSION
+  TRANSFER
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum EscrowStatus {
+  PENDING
+  FUNDED
+  INVOICED
+  ACKNOWLEDGED
+  RELEASED
+  DISPUTED
+  RESOLVED
+  CANCELLED
+}
+
+enum PayeeRole {
+  SELLER
+  RIDER
+  PLATFORM
+}
+
+enum DeliveryStatus {
+  PENDING
+  ASSIGNED
+  ACCEPTED
+  PICKED_UP
+  IN_TRANSIT
+  DELIVERED
+  FAILED
 }

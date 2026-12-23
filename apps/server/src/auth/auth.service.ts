@@ -10,7 +10,7 @@ export class AuthService {
     private jwtService: JwtService,
   ) {}
 
-  async register(email: string, username: string, password: string) {
+  async register(email: string, username: string, password: string, role?: string) {
     const existingUser = await this.prisma.user.findFirst({
       where: {
         OR: [{ email }, { username }],
@@ -30,6 +30,7 @@ export class AuthService {
         passwordHash: hashedPassword,
         firstName: '',
         lastName: '',
+        role: (role as any) || 'USER',
       },
     });
 
