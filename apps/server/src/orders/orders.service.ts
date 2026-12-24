@@ -1,14 +1,15 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-
-const PLATFORM_FEE_RATE = 0.08;
+import { PricingService } from '../pricing/pricing.service';
 
 @Injectable()
 export class OrdersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private pricing: PricingService,
+  ) {}
 
-  // Flow B — marketplace checkout from cart
-  async checkout(userId: string, shippingAddress?: any, notes?: string) {
+  async checkout(userId: string, shippingAddress?: any, notes?: string, distanceKm: number = 0, isPeak: boolean = false) {
     const cart = await this.prisma.cart.findUnique({
       where: { userId },
       include: { items: { include: { product: true } } },
@@ -30,9 +31,8 @@ export class OrdersService {
       (sum, item) => sum + item.product.price * item.quantity,
       0,
     );
-    const deliveryFee = 0; // set when delivery is arranged
-    const platformFee = Math.round(goodsAmount * PLATFORM_FEE_RATE * 100) / 100;
-    const totalAmount = goodsAmount + deliveryFee + platformFee;
+
+    const quote = this.pricing.quoteOrder(goodsAmount, distanceKm, isPeak);
     const orderNumber = `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
     const order = await this.prisma.$transaction(async (tx) => {
@@ -41,10 +41,10 @@ export class OrdersService {
           orderNumber,
           userId,
           orderType: 'MARKETPLACE',
-          totalAmount,
-          goodsAmount,
-          deliveryFee,
-          platformFee,
+          totalAmount: quote.totalAmount,
+          goodsAmount: quote.goodsAmount,
+          deliveryFee: quote.deliveryFee,
+          platformFee: quote.platformFee,
           shippingAddress: shippingAddress || null,
           notes: notes || null,
           status: 'PENDING',
@@ -62,7 +62,6 @@ export class OrdersService {
         include: { items: true },
       });
 
-      // Create a delivery record (unassigned) so the delivery module can assign a rider
       await tx.delivery.create({
         data: { orderId: newOrder.id, status: 'PENDING' },
       });
@@ -82,12 +81,12 @@ export class OrdersService {
     return order;
   }
 
-  // Flow A — errand order: shopper sends a rider to buy unspecified goods
   async createErrandOrder(
     userId: string,
     errandDescription: string,
     estimatedGoodsAmount: number,
-    deliveryFee: number,
+    distanceKm: number = 0,
+    isPeak: boolean = false,
     shippingAddress?: any,
     notes?: string,
   ) {
@@ -97,13 +96,8 @@ export class OrdersService {
     if (estimatedGoodsAmount <= 0) {
       throw new BadRequestException('Estimated goods amount must be greater than 0');
     }
-    if (deliveryFee < 0) {
-      throw new BadRequestException('Delivery fee cannot be negative');
-    }
 
-    const platformFee =
-      Math.round((estimatedGoodsAmount + deliveryFee) * PLATFORM_FEE_RATE * 100) / 100;
-    const totalAmount = estimatedGoodsAmount + deliveryFee + platformFee;
+    const quote = this.pricing.quoteOrder(estimatedGoodsAmount, distanceKm, isPeak);
     const orderNumber = `ERR-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
     const order = await this.prisma.$transaction(async (tx) => {
@@ -112,10 +106,10 @@ export class OrdersService {
           orderNumber,
           userId,
           orderType: 'ERRAND',
-          totalAmount,
-          goodsAmount: estimatedGoodsAmount,
-          deliveryFee,
-          platformFee,
+          totalAmount: quote.totalAmount,
+          goodsAmount: quote.goodsAmount,
+          deliveryFee: quote.deliveryFee,
+          platformFee: quote.platformFee,
           shippingAddress: shippingAddress || null,
           notes: notes || null,
           status: 'PENDING',
@@ -181,7 +175,6 @@ export class OrdersService {
     }
 
     return this.prisma.$transaction(async (tx) => {
-      // Restore product stock for marketplace items only
       for (const item of order.items) {
         if (item.productId) {
           await tx.product.update({

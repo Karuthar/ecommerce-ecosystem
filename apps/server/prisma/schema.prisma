@@ -27,23 +27,34 @@ model User {
   wallet          Wallet?
   riderProfile    RiderProfile?
   riderDeliveries Delivery[] @relation("RiderDeliveries")
+  notifications   Notification[]
 
   @@index([email])
   @@index([username])
 }
 
 model RiderProfile {
-  id              String   @id @default(cuid())
-  userId          String   @unique
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  isAvailable     Boolean  @default(true)
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tier            RiderTier @default(STARTER)
+  isAvailable     Boolean   @default(true)
   currentLat      Float?
   currentLng      Float?
-  vehicleType     String   @default("bicycle")
-  rating          Float    @default(0)
-  totalDeliveries Int      @default(0)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  vehicleType     String    @default("bicycle")
+  rating          Float     @default(0)
+  totalDeliveries Int       @default(0)
+  heldOrderCount  Int       @default(0)
+  heldEarnings    Float     @default(0)
+  stakeBalance    Float     @default(0)
+  isBanned        Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+enum RiderTier {
+  STARTER
+  UPGRADED
 }
 
 model Product {
@@ -51,7 +62,7 @@ model Product {
   name        String
   description String?
   price       Float
-  currency    String    @default("USD")
+  currency    String    @default("DEBIT")
   category    String
   subCategory String?
   quantity    Int       @default(0)
@@ -96,30 +107,30 @@ model CartItem {
 }
 
 model Order {
-  id            String        @id @default(cuid())
-  orderNumber   String        @unique
-  userId        String
-  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  status        OrderStatus   @default(PENDING)
-  orderType     OrderType     @default(MARKETPLACE)
-  totalAmount   Float
-  goodsAmount   Float         @default(0)
-  deliveryFee   Float         @default(0)
-  platformFee   Float         @default(0)
-  currency      String        @default("USD")
+  id              String        @id @default(cuid())
+  orderNumber     String        @unique
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status          OrderStatus   @default(PENDING)
+  orderType       OrderType     @default(MARKETPLACE)
+  totalAmount     Float
+  goodsAmount     Float         @default(0)
+  deliveryFee     Float         @default(0)
+  platformFee     Float         @default(0)
+  currency        String        @default("DEBIT")
   shippingAddress Json?
-  notes         String?
-  isPaid        Boolean       @default(false)
-  isDelivered   Boolean       @default(false)
-  deliveredAt   DateTime?
-  completedAt   DateTime?
-  cancelledAt   DateTime?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  notes           String?
+  isPaid          Boolean       @default(false)
+  isDelivered     Boolean       @default(false)
+  deliveredAt     DateTime?
+  completedAt     DateTime?
+  cancelledAt     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
-  items         OrderItem[]
-  escrow        Escrow?
-  delivery      Delivery?
+  items           OrderItem[]
+  escrow          Escrow?
+  delivery        Delivery?
 
   @@index([userId])
   @@index([orderNumber])
@@ -149,7 +160,7 @@ model Wallet {
   userId    String   @unique
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   balance   Float    @default(0)
-  currency  String   @default("USD")
+  currency  String   @default("DEBIT")
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -176,27 +187,33 @@ model Transaction {
 }
 
 model Escrow {
-  id                     String       @id @default(cuid())
-  orderId                String       @unique
-  order                  Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  buyerId                String
-  status                 EscrowStatus @default(PENDING)
-  goodsAmount            Float        @default(0)
-  deliveryFee            Float        @default(0)
-  platformFee            Float        @default(0)
-  totalAmount            Float
-  currency               String       @default("USD")
-  invoiceIssuedAt        DateTime?
-  invoiceAcknowledgedAt  DateTime?
-  releaseConditions      Json?
-  contractRef            String?
-  releasedAt             DateTime?
-  disputedAt             DateTime?
-  resolvedAt             DateTime?
-  createdAt              DateTime     @default(now())
-  updatedAt              DateTime     @updatedAt
+  id                    String       @id @default(cuid())
+  orderId               String       @unique
+  order                 Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  buyerId               String
+  status                EscrowStatus @default(PENDING)
+  goodsAmount           Float        @default(0)
+  deliveryFee           Float        @default(0)
+  platformFee           Float        @default(0)
+  platformShare         Float        @default(0)
+  riderBonus            Float        @default(0)
+  riderStakeRetain      Float        @default(0)
+  lossReserve           Float        @default(0)
+  totalAmount           Float
+  currency              String       @default("DEBIT")
+  invoiceIssuedAt       DateTime?
+  invoiceAcknowledgedAt DateTime?
+  sellerReleasedAt      DateTime?
+  riderReleasedAt       DateTime?
+  releaseConditions     Json?
+  contractRef           String?
+  releasedAt            DateTime?
+  disputedAt            DateTime?
+  resolvedAt            DateTime?
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
 
-  payees                 EscrowPayee[]
+  payees                EscrowPayee[]
 
   @@index([orderId])
   @@index([buyerId])
@@ -241,6 +258,51 @@ model Delivery {
   @@index([status])
 }
 
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  body      String
+  data      Json?
+  isRead    Boolean          @default(false)
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId])
+  @@index([isRead])
+}
+
+enum NotificationType {
+  ORDER
+  DELIVERY
+  ESCROW
+  INVOICE
+  WALLET
+  SYSTEM
+}
+
+model LossReserve {
+  id        String   @id @default(cuid())
+  balance   Float    @default(0)
+  currency  String   @default("DEBIT")
+  updatedAt DateTime @updatedAt
+}
+
+model TheftReport {
+  id          String    @id @default(cuid())
+  orderId     String
+  deliveryId  String
+  riderId     String
+  reportedBy  String
+  description String
+  amountLost  Float
+  resolved    Boolean   @default(false)
+  resolvedAt  DateTime?
+  createdAt   DateTime  @default(now())
+}
+
 enum Role {
   USER
   SELLER
@@ -273,6 +335,11 @@ enum TransactionType {
   ESCROW_FUND
   ESCROW_RELEASE
   COMMISSION
+  RIDER_BONUS
+  STAKE_DEPOSIT
+  STAKE_SLASH
+  LOSS_RESERVE_CREDIT
+  LOSS_RESERVE_DEBIT
   TRANSFER
 }
 
@@ -288,6 +355,8 @@ enum EscrowStatus {
   FUNDED
   INVOICED
   ACKNOWLEDGED
+  SELLER_RELEASED
+  RIDER_RELEASED
   RELEASED
   DISPUTED
   RESOLVED
@@ -298,6 +367,9 @@ enum PayeeRole {
   SELLER
   RIDER
   PLATFORM
+  RIDER_BONUS
+  RIDER_STAKE
+  LOSS_RESERVE
 }
 
 enum DeliveryStatus {

@@ -168,6 +168,45 @@ type DeliveryType {
   updatedAt: DateTime!
 }
 
+type AdminUserType {
+  id: ID!
+  email: String!
+  username: String!
+  role: String!
+  isActive: Boolean!
+  isKYCVerified: Boolean!
+  createdAt: DateTime!
+}
+
+type PlatformStatsType {
+  totalUsers: Int!
+  totalSellers: Int!
+  totalRiders: Int!
+  totalOrders: Int!
+  completedOrders: Int!
+  totalEscrows: Int!
+  disputedEscrows: Int!
+  totalPlatformFeesCollected: Float!
+  totalEscrowVolume: Float!
+  lossReserveBalance: Float!
+}
+
+type DisputedEscrowType {
+  id: ID!
+  orderId: String!
+  buyerId: String!
+  totalAmount: Float!
+  status: String!
+  disputedAt: DateTime
+  resolvedAt: DateTime
+}
+
+type TheftAbsorptionType {
+  amountLost: Float!
+  riderSlashed: Float!
+  reserveCovered: Float!
+}
+
 type Query {
   hello: String!
   me: UserType!
@@ -183,6 +222,9 @@ type Query {
   escrow(id: String!): EscrowType!
   availableDeliveries: [DeliveryType!]!
   myDeliveries: [DeliveryType!]!
+  allUsers: [AdminUserType!]!
+  platformStats: PlatformStatsType!
+  disputedEscrows: [DisputedEscrowType!]!
 }
 
 type Mutation {
@@ -195,8 +237,8 @@ type Mutation {
   updateCartItem(itemId: String!, quantity: Int!): CartType!
   removeFromCart(itemId: String!): CartType!
   clearCart: CartType!
-  checkout(shippingAddress: String, notes: String): OrderType!
-  createErrandOrder(errandDescription: String!, estimatedGoodsAmount: Float!, deliveryFee: Float!, shippingAddress: String, notes: String): OrderType!
+  checkout(shippingAddress: String, notes: String, distanceKm: Float = 0, isPeak: Boolean = false): OrderType!
+  createErrandOrder(errandDescription: String!, estimatedGoodsAmount: Float!, distanceKm: Float = 0, isPeak: Boolean = false, shippingAddress: String, notes: String): OrderType!
   cancelOrder(id: String!): OrderType!
   fundWallet(amount: Float!, description: String): WalletType!
   createMarketplaceEscrow(orderId: String!): EscrowType!
@@ -212,6 +254,8 @@ type Mutation {
   acceptDelivery(deliveryId: String!): DeliveryType!
   markPickedUp(deliveryId: String!): DeliveryType!
   markDelivered(deliveryId: String!, receiptUrl: String): DeliveryType!
+  resolveDispute(escrowId: String!, refundBuyer: Boolean!): EscrowType!
+  reportTheft(orderId: String!, deliveryId: String!, riderId: String!, amountLost: Float!, description: String!): TheftAbsorptionType!
 }
 
 input CreateProductInput {

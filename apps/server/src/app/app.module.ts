@@ -10,6 +10,8 @@ import { OrdersModule } from '../orders/orders.module';
 import { WalletModule } from '../wallet/wallet.module';
 import { EscrowModule } from '../escrow/escrow.module';
 import { DeliveryModule } from '../delivery/delivery.module';
+import { AdminModule } from '../admin/admin.module';
+import { PricingModule } from '../pricing/pricing.module';
 
 @Module({
   imports: [
@@ -27,6 +29,8 @@ import { DeliveryModule } from '../delivery/delivery.module';
     WalletModule,
     EscrowModule,
     DeliveryModule,
+    AdminModule,
+    PricingModule,
   ],
   providers: [AppResolver],
 })

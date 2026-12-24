@@ -1,16 +1,22 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { WalletService } from '../wallet/wallet.service';
+import { PricingService } from '../pricing/pricing.service';
 
 @Injectable()
 export class EscrowService {
   constructor(
     private prisma: PrismaService,
     private walletService: WalletService,
+    private pricing: PricingService,
   ) {}
 
-  // Flow B: shopper buys listed products. Escrow funded from shopper wallet.
-  // Seller portion credited to seller; rider portion credited to assigned rider.
+  async ensureLossReserve() {
+    let reserve = await this.prisma.lossReserve.findFirst();
+    if (!reserve) reserve = await this.prisma.lossReserve.create({ data: {} });
+    return reserve;
+  }
+
   async createMarketplaceEscrow(userId: string, orderId: string) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
@@ -48,7 +54,6 @@ export class EscrowService {
     return this.getEscrow(escrow.id);
   }
 
-  // Flow A: errand. Shopper sends a rider to shop. No seller; rider is the payee.
   async createErrandEscrow(userId: string, orderId: string) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
@@ -87,32 +92,56 @@ export class EscrowService {
     return this.getEscrow(escrow.id);
   }
 
-  // Rider shops and submits actual goods cost. Creates invoice on the escrow.
-  async issueInvoice(userId: string, escrowId: string, goodsAmount: number, deliveryFee?: number) {
+  async issueInvoice(userId: string, escrowId: string, goodsAmount: number, deliveryFee?: number, distanceKm?: number, isPeak?: boolean) {
     const escrow = await this.prisma.escrow.findUnique({ where: { id: escrowId } });
     if (!escrow) throw new NotFoundException('Escrow not found');
-    if (escrow.status !== 'FUNDED') throw new BadRequestException(`Cannot invoice escrow in status ${escrow.status}`);
+    if (escrow.status !== 'FUNDED') {
+      throw new BadRequestException(`Cannot invoice escrow in status ${escrow.status}`);
+    }
 
     const delivery = deliveryFee ?? escrow.deliveryFee;
-    const platformFee = Math.round(((goodsAmount + delivery) * 0.08) * 100) / 100;
-    const total = goodsAmount + delivery + platformFee;
+    const fees = this.pricing.calculatePlatformFee(goodsAmount, delivery);
+    const total = Math.round((goodsAmount + delivery + fees.platformFee) * 100) / 100;
+    const difference = Math.round((total - escrow.totalAmount) * 100) / 100;
 
-    const updated = await this.prisma.escrow.update({
+    if (difference > 0) {
+      await this.walletService.debitWallet(
+        escrow.buyerId,
+        difference,
+        `Invoice top-up for order ${escrow.orderId}`,
+        escrow.orderId,
+      );
+    }
+
+    await this.prisma.escrow.update({
       where: { id: escrowId },
       data: {
         goodsAmount,
         deliveryFee: delivery,
-        platformFee,
+        platformFee: fees.platformFee,
+        platformShare: fees.platformShare,
+        riderBonus: fees.riderBonusPaid,
+        riderStakeRetain: fees.riderStakeRetain,
+        lossReserve: fees.lossReserve,
         totalAmount: total,
         status: 'INVOICED',
         invoiceIssuedAt: new Date(),
       },
     });
 
-    return this.getEscrow(updated.id);
+    await this.prisma.order.update({
+      where: { id: escrow.orderId },
+      data: {
+        goodsAmount,
+        deliveryFee: delivery,
+        platformFee: fees.platformFee,
+        totalAmount: total,
+      },
+    });
+
+    return this.getEscrow(escrowId);
   }
 
-  // Shopper acknowledges the invoice. Creates payee rows: seller (if marketplace), rider (if assigned), platform.
   async acknowledgeInvoice(userId: string, escrowId: string) {
     const escrow = await this.prisma.escrow.findUnique({
       where: { id: escrowId },
@@ -123,7 +152,7 @@ export class EscrowService {
     if (escrow.status !== 'INVOICED') throw new BadRequestException('No invoice to acknowledge');
 
     const order = escrow.order;
-    const payees: { userId: string; amount: number; role: 'SELLER' | 'RIDER' | 'PLATFORM' }[] = [];
+    const payees: { userId: string; amount: number; role: 'SELLER' | 'RIDER' | 'PLATFORM' | 'RIDER_BONUS' | 'RIDER_STAKE' | 'LOSS_RESERVE' }[] = [];
 
     if (order.orderType === 'MARKETPLACE' && order.items.length > 0) {
       const sellerId = order.items[0].product?.sellerId;
@@ -133,9 +162,18 @@ export class EscrowService {
     const riderId = order.delivery?.riderId;
     if (riderId) payees.push({ userId: riderId, amount: escrow.deliveryFee, role: 'RIDER' });
 
-    // Platform wallet: use a designated admin user. For now, skip if none found.
     const admin = await this.prisma.user.findFirst({ where: { role: 'ADMIN' } });
-    if (admin) payees.push({ userId: admin.id, amount: escrow.platformFee, role: 'PLATFORM' });
+    if (admin) payees.push({ userId: admin.id, amount: escrow.platformShare, role: 'PLATFORM' });
+
+    if (riderId && escrow.riderBonus > 0) {
+      payees.push({ userId: riderId, amount: escrow.riderBonus, role: 'RIDER_BONUS' });
+    }
+    if (riderId && escrow.riderStakeRetain > 0) {
+      payees.push({ userId: riderId, amount: escrow.riderStakeRetain, role: 'RIDER_STAKE' });
+    }
+    if (admin && escrow.lossReserve > 0) {
+      payees.push({ userId: admin.id, amount: escrow.lossReserve, role: 'LOSS_RESERVE' });
+    }
 
     await this.prisma.escrowPayee.createMany({
       data: payees.map((p) => ({ escrowId, ...p })),
@@ -149,25 +187,35 @@ export class EscrowService {
     return this.getEscrow(escrowId);
   }
 
-  // Buyer confirms delivery → release all payees into their wallets.
-  async releaseEscrow(userId: string, escrowId: string) {
+  async releaseSellerAndPlatform(userId: string, escrowId: string) {
     const escrow = await this.prisma.escrow.findUnique({
       where: { id: escrowId },
-      include: { payees: true },
+      include: { payees: true, order: { include: { delivery: true } } },
     });
     if (!escrow) throw new NotFoundException('Escrow not found');
     if (escrow.buyerId !== userId) throw new BadRequestException('Only buyer can release');
-    if (!['ACKNOWLEDGED', 'FUNDED'].includes(escrow.status))
-      throw new BadRequestException(`Cannot release escrow in status ${escrow.status}`);
+
+    const riderId = escrow.order.delivery?.riderId;
+    const riderProfile = riderId
+      ? await this.prisma.riderProfile.findUnique({ where: { userId: riderId } })
+      : null;
 
     for (const p of escrow.payees) {
       if (p.released) continue;
+      if (p.role === 'RIDER' || p.role === 'RIDER_BONUS' || p.role === 'RIDER_STAKE') {
+        if (!riderProfile || riderProfile.tier === 'STARTER') continue;
+      }
+      if (p.role === 'LOSS_RESERVE') {
+        await this.creditLossReserve(p.amount);
+        await this.prisma.escrowPayee.update({ where: { id: p.id }, data: { released: true, releasedAt: new Date() } });
+        continue;
+      }
       await this.walletService.creditWallet(
         p.userId,
         p.amount,
         `Escrow release for order ${escrow.orderId}`,
         escrow.orderId,
-        p.role === 'PLATFORM' ? 'COMMISSION' : 'ESCROW_RELEASE',
+        p.role === 'PLATFORM' ? 'COMMISSION' : p.role === 'RIDER_BONUS' ? 'RIDER_BONUS' : 'ESCROW_RELEASE',
       );
       await this.prisma.escrowPayee.update({
         where: { id: p.id },
@@ -177,23 +225,89 @@ export class EscrowService {
 
     await this.prisma.escrow.update({
       where: { id: escrowId },
-      data: { status: 'RELEASED', releasedAt: new Date() },
+      data: { status: 'SELLER_RELEASED', sellerReleasedAt: new Date() },
+    });
+
+    return this.getEscrow(escrowId);
+  }
+
+  async confirmDelivery(userId: string, escrowId: string) {
+    const escrow = await this.prisma.escrow.findUnique({
+      where: { id: escrowId },
+      include: { payees: true, order: { include: { delivery: true } } },
+    });
+    if (!escrow) throw new NotFoundException('Escrow not found');
+    if (escrow.buyerId !== userId) throw new BadRequestException('Only buyer can confirm');
+
+    const riderId = escrow.order.delivery?.riderId;
+    const riderProfile = riderId
+      ? await this.prisma.riderProfile.findUnique({ where: { userId: riderId } })
+      : null;
+
+    for (const p of escrow.payees) {
+      if (p.released) continue;
+      if (p.role !== 'RIDER' && p.role !== 'RIDER_BONUS' && p.role !== 'RIDER_STAKE') continue;
+      await this.walletService.creditWallet(
+        p.userId,
+        p.amount,
+        `Escrow release for order ${escrow.orderId}`,
+        escrow.orderId,
+        p.role === 'RIDER_BONUS' ? 'RIDER_BONUS' : 'ESCROW_RELEASE',
+      );
+      await this.prisma.escrowPayee.update({
+        where: { id: p.id },
+        data: { released: true, releasedAt: new Date() },
+      });
+    }
+
+    if (riderProfile) {
+      await this.prisma.riderProfile.update({
+        where: { userId: riderId },
+        data: {
+          heldOrderCount: { decrement: Math.max(0, 1) },
+          heldEarnings: { decrement: Math.max(0, escrow.deliveryFee) },
+        },
+      });
+    }
+
+    await this.prisma.escrow.update({
+      where: { id: escrowId },
+      data: { status: 'RELEASED', releasedAt: new Date(), riderReleasedAt: new Date() },
     });
 
     await this.prisma.order.update({
       where: { id: escrow.orderId },
-      data: { status: 'COMPLETED', isDelivered: true, deliveredAt: new Date(), completedAt: new Date() },
+      data: {
+        status: 'COMPLETED',
+        isDelivered: true,
+        deliveredAt: new Date(),
+        completedAt: new Date(),
+      },
     });
 
     return this.getEscrow(escrowId);
+  }
+
+  async releaseEscrow(userId: string, escrowId: string) {
+    await this.releaseSellerAndPlatform(userId, escrowId);
+    return this.confirmDelivery(userId, escrowId);
+  }
+
+  private async creditLossReserve(amount: number) {
+    const reserve = await this.ensureLossReserve();
+    await this.prisma.lossReserve.update({
+      where: { id: reserve.id },
+      data: { balance: { increment: amount } },
+    });
   }
 
   async disputeEscrow(userId: string, escrowId: string, reason: string) {
     const escrow = await this.prisma.escrow.findUnique({ where: { id: escrowId } });
     if (!escrow) throw new NotFoundException('Escrow not found');
     if (escrow.buyerId !== userId) throw new BadRequestException('Only buyer can dispute');
-    if (!['FUNDED', 'INVOICED', 'ACKNOWLEDGED'].includes(escrow.status))
+    if (!['FUNDED', 'INVOICED', 'ACKNOWLEDGED'].includes(escrow.status)) {
       throw new BadRequestException(`Cannot dispute escrow in status ${escrow.status}`);
+    }
 
     await this.prisma.escrow.update({
       where: { id: escrowId },
@@ -221,14 +335,21 @@ export class EscrowService {
     } else {
       for (const p of escrow.payees) {
         if (p.released) continue;
-        await this.walletService.creditWallet(
-          p.userId,
-          p.amount,
-          `Escrow release after dispute for order ${escrow.orderId}`,
-          escrow.orderId,
-          p.role === 'PLATFORM' ? 'COMMISSION' : 'ESCROW_RELEASE',
-        );
-        await this.prisma.escrowPayee.update({ where: { id: p.id }, data: { released: true, releasedAt: new Date() } });
+        if (p.role === 'LOSS_RESERVE') {
+          await this.creditLossReserve(p.amount);
+        } else {
+          await this.walletService.creditWallet(
+            p.userId,
+            p.amount,
+            `Escrow release after dispute for order ${escrow.orderId}`,
+            escrow.orderId,
+            p.role === 'PLATFORM' ? 'COMMISSION' : 'ESCROW_RELEASE',
+          );
+        }
+        await this.prisma.escrowPayee.update({
+          where: { id: p.id },
+          data: { released: true, releasedAt: new Date() },
+        });
       }
     }
 
@@ -238,6 +359,38 @@ export class EscrowService {
     });
 
     return this.getEscrow(escrowId);
+  }
+
+  async absorbTheft(orderId: string, amountLost: number, riderId: string) {
+    const rider = await this.prisma.riderProfile.findUnique({ where: { userId: riderId } });
+    let remaining = amountLost;
+
+    if (rider && rider.stakeBalance > 0) {
+      const slash = Math.min(rider.stakeBalance, remaining);
+      await this.prisma.riderProfile.update({
+        where: { userId: riderId },
+        data: { stakeBalance: { decrement: slash } },
+      });
+      await this.walletService.debitWallet(
+        riderId,
+        slash,
+        `Stake slash — theft on order ${orderId}`,
+        orderId,
+      );
+      remaining = Math.round((remaining - slash) * 100) / 100;
+    }
+
+    if (remaining > 0) {
+      const reserve = await this.ensureLossReserve();
+      const cover = Math.min(reserve.balance, remaining);
+      await this.prisma.lossReserve.update({
+        where: { id: reserve.id },
+        data: { balance: { decrement: cover } },
+      });
+      remaining = Math.round((remaining - cover) * 100) / 100;
+    }
+
+    return { amountLost, riderSlashed: amountLost - remaining, reserveCovered: remaining };
   }
 
   async getEscrow(escrowId: string) {

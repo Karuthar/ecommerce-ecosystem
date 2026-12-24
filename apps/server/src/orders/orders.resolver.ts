@@ -15,9 +15,11 @@ export class OrdersResolver {
     @CurrentUser() user: any,
     @Args('shippingAddress', { nullable: true }) shippingAddress?: string,
     @Args('notes', { nullable: true }) notes?: string,
+    @Args('distanceKm', { type: () => Float, nullable: true, defaultValue: 0 }) distanceKm?: number,
+    @Args('isPeak', { nullable: true, defaultValue: false }) isPeak?: boolean,
   ) {
     const address = shippingAddress ? JSON.parse(shippingAddress) : null;
-    return this.ordersService.checkout(user.id, address, notes);
+    return this.ordersService.checkout(user.id, address, notes, distanceKm ?? 0, isPeak ?? false);
   }
 
   @Mutation(() => OrderType)
@@ -26,7 +28,8 @@ export class OrdersResolver {
     @CurrentUser() user: any,
     @Args('errandDescription') errandDescription: string,
     @Args('estimatedGoodsAmount', { type: () => Float }) estimatedGoodsAmount: number,
-    @Args('deliveryFee', { type: () => Float }) deliveryFee: number,
+    @Args('distanceKm', { type: () => Float, nullable: true, defaultValue: 0 }) distanceKm?: number,
+    @Args('isPeak', { nullable: true, defaultValue: false }) isPeak?: boolean,
     @Args('shippingAddress', { nullable: true }) shippingAddress?: string,
     @Args('notes', { nullable: true }) notes?: string,
   ) {
@@ -35,7 +38,8 @@ export class OrdersResolver {
       user.id,
       errandDescription,
       estimatedGoodsAmount,
-      deliveryFee,
+      distanceKm ?? 0,
+      isPeak ?? false,
       address,
       notes,
     );
@@ -49,19 +53,13 @@ export class OrdersResolver {
 
   @Query(() => OrderType)
   @UseGuards(GqlAuthGuard)
-  async order(
-    @CurrentUser() user: any,
-    @Args('id') id: string,
-  ) {
+  async order(@CurrentUser() user: any, @Args('id') id: string) {
     return this.ordersService.findOne(id, user.id);
   }
 
   @Mutation(() => OrderType)
   @UseGuards(GqlAuthGuard)
-  async cancelOrder(
-    @CurrentUser() user: any,
-    @Args('id') id: string,
-  ) {
+  async cancelOrder(@CurrentUser() user: any, @Args('id') id: string) {
     return this.ordersService.cancelOrder(id, user.id);
   }
 }

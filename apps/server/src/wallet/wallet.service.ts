@@ -1,7 +1,18 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
-type CreditType = 'DEPOSIT' | 'ESCROW_RELEASE' | 'REFUND' | 'TRANSFER' | 'COMMISSION' | 'PAYMENT';
+type CreditType =
+  | 'DEPOSIT'
+  | 'ESCROW_RELEASE'
+  | 'REFUND'
+  | 'TRANSFER'
+  | 'COMMISSION'
+  | 'PAYMENT'
+  | 'RIDER_BONUS'
+  | 'STAKE_DEPOSIT'
+  | 'STAKE_SLASH'
+  | 'LOSS_RESERVE_CREDIT'
+  | 'LOSS_RESERVE_DEBIT';
 
 @Injectable()
 export class WalletService {
