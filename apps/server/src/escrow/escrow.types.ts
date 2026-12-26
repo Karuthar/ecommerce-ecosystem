@@ -35,6 +35,9 @@ export class EscrowType {
   @Field()
   status: string;
 
+  @Field()
+  orderCategory: string;
+
   @Field(() => Float)
   goodsAmount: number;
 
@@ -55,6 +58,12 @@ export class EscrowType {
 
   @Field(() => Float)
   lossReserve: number;
+
+  @Field(() => Float)
+  buyerLoyalty: number;
+
+  @Field(() => Float)
+  riderPayoutBase: number;
 
   @Field(() => Float)
   totalAmount: number;

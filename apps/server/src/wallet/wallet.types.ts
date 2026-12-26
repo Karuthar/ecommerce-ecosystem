@@ -8,6 +8,15 @@ export class WalletType {
   @Field(() => Float)
   balance: number;
 
+  @Field(() => Float)
+  loyaltyBalance: number;
+
+  @Field(() => Float)
+  buyerStakeBalance: number;
+
+  @Field(() => Float)
+  voucherBalance: number;
+
   @Field()
   currency: string;
 

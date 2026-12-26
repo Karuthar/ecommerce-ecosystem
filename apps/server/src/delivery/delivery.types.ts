@@ -12,6 +12,12 @@ export class RiderProfileType {
   tier: string;
 
   @Field()
+  vehicleType: string;
+
+  @Field(() => [String])
+  capabilities: string[];
+
+  @Field()
   isAvailable: boolean;
 
   @Field({ nullable: true })
@@ -19,9 +25,6 @@ export class RiderProfileType {
 
   @Field({ nullable: true })
   currentLng?: number;
-
-  @Field()
-  vehicleType: string;
 
   @Field()
   rating: number;

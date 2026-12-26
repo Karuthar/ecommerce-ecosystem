@@ -28,8 +28,8 @@ export class DeliveryResolver {
 
   @Query(() => [DeliveryType])
   @UseGuards(GqlAuthGuard)
-  async availableDeliveries() {
-    return this.deliveryService.availableDeliveries();
+  async availableDeliveries(@CurrentUser() user: any) {
+    return this.deliveryService.availableDeliveries(user.id);
   }
 
   @Mutation(() => DeliveryType)

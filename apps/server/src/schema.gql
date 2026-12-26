@@ -75,10 +75,13 @@ type OrderType {
   orderNumber: String!
   userId: String!
   status: String!
+  orderCategory: String!
   orderType: String!
   totalAmount: Float!
   goodsAmount: Float!
   deliveryFee: Float!
+  distanceKm: Float!
+  isPeak: Boolean!
   platformFee: Float!
   currency: String!
   notes: String
@@ -95,6 +98,9 @@ type OrderType {
 type WalletType {
   id: ID!
   balance: Float!
+  loyaltyBalance: Float!
+  buyerStakeBalance: Float!
+  voucherBalance: Float!
   currency: String!
   isActive: Boolean!
   createdAt: DateTime!
@@ -125,6 +131,7 @@ type EscrowType {
   orderId: String!
   buyerId: String!
   status: String!
+  orderCategory: String!
   goodsAmount: Float!
   deliveryFee: Float!
   platformFee: Float!
@@ -132,6 +139,8 @@ type EscrowType {
   riderBonus: Float!
   riderStakeRetain: Float!
   lossReserve: Float!
+  buyerLoyalty: Float!
+  riderPayoutBase: Float!
   totalAmount: Float!
   currency: String!
   invoiceIssuedAt: DateTime
@@ -150,10 +159,11 @@ type RiderProfileType {
   id: ID!
   userId: String!
   tier: String!
+  vehicleType: String!
+  capabilities: [String!]!
   isAvailable: Boolean!
   currentLat: Float
   currentLng: Float
-  vehicleType: String!
   rating: Float!
   totalDeliveries: Int!
   heldOrderCount: Int!

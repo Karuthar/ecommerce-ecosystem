@@ -37,6 +37,7 @@ export class EscrowService {
       data: {
         orderId,
         buyerId: userId,
+        orderCategory: order.orderCategory,
         status: 'FUNDED',
         goodsAmount: order.goodsAmount,
         deliveryFee: order.deliveryFee,
@@ -75,6 +76,7 @@ export class EscrowService {
       data: {
         orderId,
         buyerId: userId,
+        orderCategory: order.orderCategory,
         status: 'FUNDED',
         goodsAmount: order.goodsAmount,
         deliveryFee: order.deliveryFee,
@@ -92,18 +94,48 @@ export class EscrowService {
     return this.getEscrow(escrow.id);
   }
 
-  async issueInvoice(userId: string, escrowId: string, goodsAmount: number, deliveryFee?: number, distanceKm?: number, isPeak?: boolean) {
+  async issueInvoice(userId: string, escrowId: string, goodsAmount: number, deliveryFee?: number) {
     const escrow = await this.prisma.escrow.findUnique({ where: { id: escrowId } });
     if (!escrow) throw new NotFoundException('Escrow not found');
     if (escrow.status !== 'FUNDED') {
       throw new BadRequestException(`Cannot invoice escrow in status ${escrow.status}`);
     }
 
+    const order = await this.prisma.order.findUnique({ where: { id: escrow.orderId } });
     const delivery = deliveryFee ?? escrow.deliveryFee;
-    const fees = this.pricing.calculatePlatformFee(goodsAmount, delivery);
-    const total = Math.round((goodsAmount + delivery + fees.platformFee) * 100) / 100;
-    const difference = Math.round((total - escrow.totalAmount) * 100) / 100;
 
+    let platformFee: number;
+    let platformShare: number;
+    let riderBonus: number;
+    let riderStakeRetain: number;
+    let lossReserve: number;
+    let buyerLoyalty: number;
+    let riderPayoutBase: number;
+    let total: number;
+
+    if (order && order.orderCategory === 'FAST_ERRAND') {
+      const q = this.pricing.quoteFastErrand(goodsAmount, order.distanceKm);
+      platformFee = q.platformShare + q.lossReserve + q.buyerLoyalty;
+      platformShare = q.platformShare;
+      riderBonus = 0;
+      riderStakeRetain = q.riderStake;
+      lossReserve = q.lossReserve;
+      buyerLoyalty = q.buyerLoyalty;
+      riderPayoutBase = q.riderPayout;
+      total = q.totalAmount;
+    } else {
+      const q = this.pricing.quoteShopping(goodsAmount, order?.distanceKm ?? 0, order?.isPeak ?? false);
+      platformFee = q.platformFee;
+      platformShare = q.platformShare;
+      riderBonus = q.riderBonus;
+      riderStakeRetain = q.riderStakeRetain;
+      lossReserve = q.lossReserveFee + q.lossReserveBase;
+      buyerLoyalty = q.buyerLoyaltyBase;
+      riderPayoutBase = q.riderPayoutBase;
+      total = q.totalAmount;
+    }
+
+    const difference = Math.round((total - escrow.totalAmount) * 100) / 100;
     if (difference > 0) {
       await this.walletService.debitWallet(
         escrow.buyerId,
@@ -118,11 +150,13 @@ export class EscrowService {
       data: {
         goodsAmount,
         deliveryFee: delivery,
-        platformFee: fees.platformFee,
-        platformShare: fees.platformShare,
-        riderBonus: fees.riderBonusPaid,
-        riderStakeRetain: fees.riderStakeRetain,
-        lossReserve: fees.lossReserve,
+        platformFee,
+        platformShare,
+        riderBonus,
+        riderStakeRetain,
+        lossReserve,
+        buyerLoyalty,
+        riderPayoutBase,
         totalAmount: total,
         status: 'INVOICED',
         invoiceIssuedAt: new Date(),
@@ -134,7 +168,7 @@ export class EscrowService {
       data: {
         goodsAmount,
         deliveryFee: delivery,
-        platformFee: fees.platformFee,
+        platformFee,
         totalAmount: total,
       },
     });
@@ -152,7 +186,11 @@ export class EscrowService {
     if (escrow.status !== 'INVOICED') throw new BadRequestException('No invoice to acknowledge');
 
     const order = escrow.order;
-    const payees: { userId: string; amount: number; role: 'SELLER' | 'RIDER' | 'PLATFORM' | 'RIDER_BONUS' | 'RIDER_STAKE' | 'LOSS_RESERVE' }[] = [];
+    const payees: {
+      userId: string;
+      amount: number;
+      role: 'SELLER' | 'RIDER' | 'PLATFORM' | 'RIDER_BONUS' | 'RIDER_STAKE' | 'LOSS_RESERVE' | 'BUYER_LOYALTY' | 'INSURANCE';
+    }[] = [];
 
     if (order.orderType === 'MARKETPLACE' && order.items.length > 0) {
       const sellerId = order.items[0].product?.sellerId;
@@ -160,19 +198,25 @@ export class EscrowService {
     }
 
     const riderId = order.delivery?.riderId;
-    if (riderId) payees.push({ userId: riderId, amount: escrow.deliveryFee, role: 'RIDER' });
-
-    const admin = await this.prisma.user.findFirst({ where: { role: 'ADMIN' } });
-    if (admin) payees.push({ userId: admin.id, amount: escrow.platformShare, role: 'PLATFORM' });
-
+    if (riderId && escrow.riderPayoutBase > 0) {
+      payees.push({ userId: riderId, amount: escrow.riderPayoutBase, role: 'RIDER' });
+    }
     if (riderId && escrow.riderBonus > 0) {
       payees.push({ userId: riderId, amount: escrow.riderBonus, role: 'RIDER_BONUS' });
     }
     if (riderId && escrow.riderStakeRetain > 0) {
       payees.push({ userId: riderId, amount: escrow.riderStakeRetain, role: 'RIDER_STAKE' });
     }
+
+    const admin = await this.prisma.user.findFirst({ where: { role: 'ADMIN' } });
+    if (admin && escrow.platformShare > 0) {
+      payees.push({ userId: admin.id, amount: escrow.platformShare, role: 'PLATFORM' });
+    }
     if (admin && escrow.lossReserve > 0) {
       payees.push({ userId: admin.id, amount: escrow.lossReserve, role: 'LOSS_RESERVE' });
+    }
+    if (escrow.buyerLoyalty > 0) {
+      payees.push({ userId: escrow.buyerId, amount: escrow.buyerLoyalty, role: 'BUYER_LOYALTY' });
     }
 
     await this.prisma.escrowPayee.createMany({
@@ -207,7 +251,18 @@ export class EscrowService {
       }
       if (p.role === 'LOSS_RESERVE') {
         await this.creditLossReserve(p.amount);
-        await this.prisma.escrowPayee.update({ where: { id: p.id }, data: { released: true, releasedAt: new Date() } });
+        await this.prisma.escrowPayee.update({
+          where: { id: p.id },
+          data: { released: true, releasedAt: new Date() },
+        });
+        continue;
+      }
+      if (p.role === 'BUYER_LOYALTY') {
+        await this.creditLoyalty(p.userId, p.amount, escrow.orderId);
+        await this.prisma.escrowPayee.update({
+          where: { id: p.id },
+          data: { released: true, releasedAt: new Date() },
+        });
         continue;
       }
       await this.walletService.creditWallet(
@@ -264,8 +319,8 @@ export class EscrowService {
       await this.prisma.riderProfile.update({
         where: { userId: riderId },
         data: {
-          heldOrderCount: { decrement: Math.max(0, 1) },
-          heldEarnings: { decrement: Math.max(0, escrow.deliveryFee) },
+          heldOrderCount: { decrement: 1 },
+          heldEarnings: { decrement: escrow.deliveryFee },
         },
       });
     }
@@ -299,6 +354,68 @@ export class EscrowService {
       where: { id: reserve.id },
       data: { balance: { increment: amount } },
     });
+  }
+
+  private async creditLoyalty(userId: string, amount: number, referenceId: string) {
+    const wallet = await this.prisma.wallet.findUnique({ where: { userId } });
+    let w = wallet;
+    if (!w) w = await this.prisma.wallet.create({ data: { userId } });
+
+    const newBalance = Math.round((w.loyaltyBalance + amount) * 100) / 100;
+
+    await this.prisma.wallet.update({
+      where: { id: w.id },
+      data: { loyaltyBalance: newBalance },
+    });
+
+    await this.prisma.transaction.create({
+      data: {
+        walletId: w.id,
+        type: 'LOYALTY_CREDIT',
+        amount,
+        description: `Buyer loyalty credit for order ${referenceId}`,
+        referenceId,
+        status: 'COMPLETED',
+      },
+    });
+
+    // Every 1,000 loyalty → 500 voucher + 500 buyer stake (atomic)
+    const wholeThousand = Math.floor(newBalance / 1000);
+    const previousThousand = Math.floor((newBalance - amount) / 1000);
+
+    if (wholeThousand > previousThousand) {
+      const milestones = wholeThousand - previousThousand;
+      for (let i = 0; i < milestones; i++) {
+        await this.prisma.wallet.update({
+          where: { id: w.id },
+          data: {
+            loyaltyBalance: { decrement: 1000 },
+            voucherBalance: { increment: 500 },
+            buyerStakeBalance: { increment: 500 },
+          },
+        });
+        await this.prisma.transaction.create({
+          data: {
+            walletId: w.id,
+            type: 'VOUCHER_CREDIT',
+            amount: 500,
+            description: `Buyer shopping voucher credit (1,000 loyalty milestone)`,
+            referenceId,
+            status: 'COMPLETED',
+          },
+        });
+        await this.prisma.transaction.create({
+          data: {
+            walletId: w.id,
+            type: 'BUYER_STAKE_CREDIT',
+            amount: 500,
+            description: `Buyer stake milestone credit (1,000 loyalty milestone)`,
+            referenceId,
+            status: 'COMPLETED',
+          },
+        });
+      }
+    }
   }
 
   async disputeEscrow(userId: string, escrowId: string, reason: string) {
@@ -337,6 +454,8 @@ export class EscrowService {
         if (p.released) continue;
         if (p.role === 'LOSS_RESERVE') {
           await this.creditLossReserve(p.amount);
+        } else if (p.role === 'BUYER_LOYALTY') {
+          await this.creditLoyalty(p.userId, p.amount, escrow.orderId);
         } else {
           await this.walletService.creditWallet(
             p.userId,

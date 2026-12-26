@@ -1,8 +1,28 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { WalletService } from '../wallet/wallet.service';
+import { VehicleType, ServiceCategory } from '../generated/prisma/enums';
 
 const STARTER_HELD_ORDER_CAP = 5;
+const SHOPPING_STAKE_THRESHOLD = 500;
+
+const VEHICLE_CAPABILITIES: Record<VehicleType, ServiceCategory[]> = {
+  ON_FOOT: ['FAST_ERRAND'],
+  BICYCLE: ['FAST_ERRAND'],
+  E_SCOOTER: ['FAST_ERRAND'],
+  MOTORCYCLE_BODA: ['FAST_ERRAND', 'SHOPPING'],
+  KEKE: ['FAST_ERRAND', 'SHOPPING'],
+  TUK_TUK: ['FAST_ERRAND', 'SHOPPING'],
+  SEDAN: ['SHOPPING', 'TAXI_CARHIRE'],
+  HATCHBACK: ['SHOPPING', 'TAXI_CARHIRE'],
+  OMNIVAN: ['SHOPPING', 'TAXI_CARHIRE'],
+  BUS: ['TAXI_CARHIRE'],
+  PICKUP: ['SHOPPING', 'HEAVY_TRANSPORT'],
+  LIGHT_TRUCK: ['HEAVY_TRANSPORT'],
+  HEAVY_TRUCK: ['HEAVY_TRANSPORT'],
+  ANIMAL_CARRIER: ['HEAVY_TRANSPORT'],
+  REFRIGERATED_VAN: ['SHOPPING', 'HEAVY_TRANSPORT'],
+};
 
 @Injectable()
 export class DeliveryService {
@@ -12,10 +32,17 @@ export class DeliveryService {
   ) {}
 
   async registerRider(userId: string, vehicleType?: string) {
+    const vt = (vehicleType?.toUpperCase() as VehicleType) || 'BICYCLE';
+    const caps = VEHICLE_CAPABILITIES[vt] || ['FAST_ERRAND'];
+
     const existing = await this.prisma.riderProfile.findUnique({ where: { userId } });
     if (existing) return existing;
     return this.prisma.riderProfile.create({
-      data: { userId, vehicleType: vehicleType || 'bicycle' },
+      data: {
+        userId,
+        vehicleType: vt,
+        capabilities: caps,
+      },
     });
   }
 
@@ -27,37 +54,67 @@ export class DeliveryService {
     });
   }
 
-  async availableDeliveries() {
+  async availableDeliveries(riderId: string) {
+    const rider = await this.prisma.riderProfile.findUnique({ where: { userId: riderId } });
+    if (!rider) throw new BadRequestException('You are not registered as a rider');
+
+    const capabilities = rider.capabilities ?? [];
     return this.prisma.delivery.findMany({
-      where: { riderId: null, status: 'PENDING' },
+      where: {
+        riderId: null,
+        status: 'PENDING',
+        order: { orderCategory: { in: capabilities } },
+      },
       orderBy: { createdAt: 'asc' },
     });
   }
 
-  // Atomic claim: only one rider can win; starter riders capped at 5 concurrent held deliveries.
   async claimDelivery(riderId: string, deliveryId: string) {
     const rider = await this.prisma.riderProfile.findUnique({ where: { userId: riderId } });
     if (!rider) throw new BadRequestException('You are not registered as a rider');
     if (rider.isBanned) throw new BadRequestException('Your rider account is banned');
+
+    // Starter cap check
     if (rider.tier === 'STARTER' && rider.heldOrderCount >= STARTER_HELD_ORDER_CAP) {
       throw new BadRequestException(
         `Starter riders can hold at most ${STARTER_HELD_ORDER_CAP} deliveries. Upgrade to accept more.`,
       );
     }
 
-    const delivery = await this.prisma.$transaction(async (tx) => {
-      const d = await tx.delivery.findUnique({ where: { id: deliveryId } });
-      if (!d) throw new NotFoundException('Delivery not found');
-      if (d.riderId) throw new BadRequestException('Delivery already claimed');
-      if (d.status !== 'PENDING') throw new BadRequestException('Delivery is not available');
+    const delivery = await this.prisma.delivery.findUnique({
+      where: { id: deliveryId },
+      include: { order: true },
+    });
+    if (!delivery) throw new NotFoundException('Delivery not found');
+    if (delivery.riderId) throw new BadRequestException('Delivery already claimed');
+    if (delivery.status !== 'PENDING') throw new BadRequestException('Delivery is not available');
+
+    // Capability check
+    if (!rider.capabilities.includes(delivery.order.orderCategory)) {
+      throw new BadRequestException(
+        `This delivery requires ${delivery.order.orderCategory} capability. Your profile supports: ${rider.capabilities.join(', ')}`,
+      );
+    }
+
+    // SHOPPING requires UPGRADED_STAKED tier (stake >= 500)
+    if (delivery.order.orderCategory === 'SHOPPING' && rider.tier === 'STARTER') {
+      throw new BadRequestException(
+        `SHOPPING deliveries require KSh ${SHOPPING_STAKE_THRESHOLD} stake (UPGRADED_STAKED tier). Current stake: KSh ${rider.stakeBalance}`,
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      // Re-check inside the transaction for atomic claim
+      const fresh = await tx.delivery.findUnique({ where: { id: deliveryId } });
+      if (!fresh || fresh.riderId) throw new BadRequestException('Delivery already claimed');
 
       const updated = await tx.delivery.update({
         where: { id: deliveryId },
         data: { riderId, status: 'ASSIGNED' },
       });
-      await tx.order.update({ where: { id: d.orderId }, data: { status: 'ASSIGNED' } });
+      await tx.order.update({ where: { id: delivery.orderId }, data: { status: 'ASSIGNED' } });
 
-      const escrow = await tx.escrow.findUnique({ where: { orderId: d.orderId } });
+      const escrow = await tx.escrow.findUnique({ where: { orderId: delivery.orderId } });
       if (escrow) {
         await tx.riderProfile.update({
           where: { userId: riderId },
@@ -67,10 +124,9 @@ export class DeliveryService {
           },
         });
       }
+
       return updated;
     });
-
-    return delivery;
   }
 
   async acceptDelivery(userId: string, deliveryId: string) {
@@ -142,7 +198,7 @@ export class DeliveryService {
     if (stakeAmount < 0) throw new BadRequestException('Stake amount cannot be negative');
     const rider = await this.prisma.riderProfile.findUnique({ where: { userId } });
     if (!rider) throw new BadRequestException('Register as rider first');
-    if (rider.tier === 'UPGRADED') throw new BadRequestException('Already upgraded');
+    if (rider.tier === 'UPGRADED_STAKED') throw new BadRequestException('Already upgraded');
 
     if (stakeAmount > 0) {
       await this.walletService.debitWallet(
@@ -153,9 +209,13 @@ export class DeliveryService {
       );
     }
 
+    // Auto-upgrade only if stake >= threshold
+    const newStake = rider.stakeBalance + stakeAmount;
+    const newTier = newStake >= SHOPPING_STAKE_THRESHOLD ? 'UPGRADED_STAKED' : rider.tier;
+
     await this.prisma.riderProfile.update({
       where: { userId },
-      data: { tier: 'UPGRADED', stakeBalance: { increment: stakeAmount } },
+      data: { tier: newTier, stakeBalance: { increment: stakeAmount } },
     });
 
     return this.prisma.riderProfile.findUnique({ where: { userId } });

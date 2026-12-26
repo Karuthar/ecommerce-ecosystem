@@ -42,6 +42,9 @@ export class OrderType {
   status: string;
 
   @Field()
+  orderCategory: string;
+
+  @Field()
   orderType: string;
 
   @Field(() => Float)
@@ -52,6 +55,12 @@ export class OrderType {
 
   @Field(() => Float)
   deliveryFee: number;
+
+  @Field(() => Float)
+  distanceKm: number;
+
+  @Field()
+  isPeak: boolean;
 
   @Field(() => Float)
   platformFee: number;

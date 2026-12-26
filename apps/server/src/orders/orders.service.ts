@@ -1,6 +1,6 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { PricingService } from '../pricing/pricing.service';
+import { PricingService, FAST_ERRAND_GOODS_CAP } from '../pricing/pricing.service';
 
 @Injectable()
 export class OrdersService {
@@ -15,9 +15,7 @@ export class OrdersService {
       include: { items: { include: { product: true } } },
     });
 
-    if (!cart || cart.items.length === 0) {
-      throw new BadRequestException('Cart is empty');
-    }
+    if (!cart || cart.items.length === 0) throw new BadRequestException('Cart is empty');
 
     for (const item of cart.items) {
       if (item.product.quantity < item.quantity) {
@@ -27,12 +25,25 @@ export class OrdersService {
       }
     }
 
-    const goodsAmount = cart.items.reduce(
-      (sum, item) => sum + item.product.price * item.quantity,
-      0,
-    );
+    const goodsAmount = cart.items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+    const category = this.pricing.chooseCategory(goodsAmount);
 
-    const quote = this.pricing.quoteOrder(goodsAmount, distanceKm, isPeak);
+    let deliveryFee: number;
+    let platformFee: number;
+    let totalAmount: number;
+
+    if (category === 'FAST_ERRAND') {
+      const q = this.pricing.quoteFastErrand(goodsAmount, distanceKm);
+      deliveryFee = q.deliveryFee;
+      platformFee = q.platformShare + q.lossReserve + q.buyerLoyalty; // all "non-rider" pieces counted as fee
+      totalAmount = q.totalAmount;
+    } else {
+      const q = this.pricing.quoteShopping(goodsAmount, distanceKm, isPeak);
+      deliveryFee = q.deliveryFee;
+      platformFee = q.platformFee;
+      totalAmount = q.totalAmount;
+    }
+
     const orderNumber = `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
     const order = await this.prisma.$transaction(async (tx) => {
@@ -41,10 +52,13 @@ export class OrdersService {
           orderNumber,
           userId,
           orderType: 'MARKETPLACE',
-          totalAmount: quote.totalAmount,
-          goodsAmount: quote.goodsAmount,
-          deliveryFee: quote.deliveryFee,
-          platformFee: quote.platformFee,
+          orderCategory: category,
+          totalAmount,
+          goodsAmount,
+          deliveryFee,
+          distanceKm,
+          isPeak,
+          platformFee,
           shippingAddress: shippingAddress || null,
           notes: notes || null,
           status: 'PENDING',
@@ -62,9 +76,7 @@ export class OrdersService {
         include: { items: true },
       });
 
-      await tx.delivery.create({
-        data: { orderId: newOrder.id, status: 'PENDING' },
-      });
+      await tx.delivery.create({ data: { orderId: newOrder.id, status: 'PENDING' } });
 
       for (const item of cart.items) {
         await tx.product.update({
@@ -97,7 +109,24 @@ export class OrdersService {
       throw new BadRequestException('Estimated goods amount must be greater than 0');
     }
 
-    const quote = this.pricing.quoteOrder(estimatedGoodsAmount, distanceKm, isPeak);
+    const category = this.pricing.chooseCategory(estimatedGoodsAmount);
+
+    let deliveryFee: number;
+    let platformFee: number;
+    let totalAmount: number;
+
+    if (category === 'FAST_ERRAND') {
+      const q = this.pricing.quoteFastErrand(estimatedGoodsAmount, distanceKm);
+      deliveryFee = q.deliveryFee;
+      platformFee = q.platformShare + q.lossReserve + q.buyerLoyalty;
+      totalAmount = q.totalAmount;
+    } else {
+      const q = this.pricing.quoteShopping(estimatedGoodsAmount, distanceKm, isPeak);
+      deliveryFee = q.deliveryFee;
+      platformFee = q.platformFee;
+      totalAmount = q.totalAmount;
+    }
+
     const orderNumber = `ERR-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
     const order = await this.prisma.$transaction(async (tx) => {
@@ -106,10 +135,13 @@ export class OrdersService {
           orderNumber,
           userId,
           orderType: 'ERRAND',
-          totalAmount: quote.totalAmount,
-          goodsAmount: quote.goodsAmount,
-          deliveryFee: quote.deliveryFee,
-          platformFee: quote.platformFee,
+          orderCategory: category,
+          totalAmount,
+          goodsAmount: estimatedGoodsAmount,
+          deliveryFee,
+          distanceKm,
+          isPeak,
+          platformFee,
           shippingAddress: shippingAddress || null,
           notes: notes || null,
           status: 'PENDING',
@@ -129,9 +161,7 @@ export class OrdersService {
         include: { items: true },
       });
 
-      await tx.delivery.create({
-        data: { orderId: newOrder.id, status: 'PENDING' },
-      });
+      await tx.delivery.create({ data: { orderId: newOrder.id, status: 'PENDING' } });
 
       return newOrder;
     });
@@ -152,10 +182,8 @@ export class OrdersService {
       where: { id: orderId },
       include: { items: true, escrow: true, delivery: true },
     });
-
     if (!order) throw new NotFoundException('Order not found');
     if (order.userId !== userId) throw new BadRequestException('You can only view your own orders');
-
     return order;
   }
 
@@ -164,7 +192,6 @@ export class OrdersService {
       where: { id: orderId },
       include: { items: true, escrow: true },
     });
-
     if (!order) throw new NotFoundException('Order not found');
     if (order.userId !== userId) throw new BadRequestException('You can only cancel your own orders');
     if (order.status !== 'PENDING' && order.status !== 'PROCESSING') {
@@ -183,7 +210,6 @@ export class OrdersService {
           });
         }
       }
-
       return tx.order.update({
         where: { id: orderId },
         data: { status: 'CANCELLED', cancelledAt: new Date() },
