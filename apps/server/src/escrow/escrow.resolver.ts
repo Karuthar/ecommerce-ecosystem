@@ -52,6 +52,18 @@ export class EscrowResolver {
 
   @Mutation(() => EscrowType)
   @UseGuards(GqlAuthGuard)
+  async releaseSellerAndPlatform(@CurrentUser() user: any, @Args('escrowId') escrowId: string) {
+    return this.escrowService.releaseSellerAndPlatform(user.id, escrowId);
+  }
+
+  @Mutation(() => EscrowType)
+  @UseGuards(GqlAuthGuard)
+  async confirmDelivery(@CurrentUser() user: any, @Args('escrowId') escrowId: string) {
+    return this.escrowService.confirmDelivery(user.id, escrowId);
+  }
+
+  @Mutation(() => EscrowType)
+  @UseGuards(GqlAuthGuard)
   async releaseEscrow(@CurrentUser() user: any, @Args('escrowId') escrowId: string) {
     return this.escrowService.releaseEscrow(user.id, escrowId);
   }

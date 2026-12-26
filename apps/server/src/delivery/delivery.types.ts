@@ -1,4 +1,4 @@
-import { ObjectType, Field, ID } from '@nestjs/graphql';
+import { ObjectType, Field, ID, Float, Int } from '@nestjs/graphql';
 
 @ObjectType()
 export class RiderProfileType {
@@ -7,6 +7,9 @@ export class RiderProfileType {
 
   @Field()
   userId: string;
+
+  @Field()
+  tier: string;
 
   @Field()
   isAvailable: boolean;
@@ -23,8 +26,20 @@ export class RiderProfileType {
   @Field()
   rating: number;
 
-  @Field()
+  @Field(() => Int)
   totalDeliveries: number;
+
+  @Field(() => Int)
+  heldOrderCount: number;
+
+  @Field(() => Float)
+  heldEarnings: number;
+
+  @Field(() => Float)
+  stakeBalance: number;
+
+  @Field()
+  isBanned: boolean;
 }
 
 @ObjectType()

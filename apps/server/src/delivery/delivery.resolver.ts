@@ -34,8 +34,8 @@ export class DeliveryResolver {
 
   @Mutation(() => DeliveryType)
   @UseGuards(GqlAuthGuard)
-  async assignRider(@CurrentUser() user: any, @Args('deliveryId') deliveryId: string) {
-    return this.deliveryService.assignRider(user.id, deliveryId);
+  async claimDelivery(@CurrentUser() user: any, @Args('deliveryId') deliveryId: string) {
+    return this.deliveryService.claimDelivery(user.id, deliveryId);
   }
 
   @Mutation(() => DeliveryType)
@@ -64,5 +64,14 @@ export class DeliveryResolver {
   @UseGuards(GqlAuthGuard)
   async myDeliveries(@CurrentUser() user: any) {
     return this.deliveryService.myDeliveries(user.id);
+  }
+
+  @Mutation(() => RiderProfileType)
+  @UseGuards(GqlAuthGuard)
+  async upgradeRider(
+    @CurrentUser() user: any,
+    @Args('stakeAmount', { type: () => Float, defaultValue: 0 }) stakeAmount: number,
+  ) {
+    return this.deliveryService.upgradeRider(user.id, stakeAmount);
   }
 }

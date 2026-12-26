@@ -128,10 +128,16 @@ type EscrowType {
   goodsAmount: Float!
   deliveryFee: Float!
   platformFee: Float!
+  platformShare: Float!
+  riderBonus: Float!
+  riderStakeRetain: Float!
+  lossReserve: Float!
   totalAmount: Float!
   currency: String!
   invoiceIssuedAt: DateTime
   invoiceAcknowledgedAt: DateTime
+  sellerReleasedAt: DateTime
+  riderReleasedAt: DateTime
   releasedAt: DateTime
   disputedAt: DateTime
   resolvedAt: DateTime
@@ -143,12 +149,17 @@ type EscrowType {
 type RiderProfileType {
   id: ID!
   userId: String!
+  tier: String!
   isAvailable: Boolean!
   currentLat: Float
   currentLng: Float
   vehicleType: String!
   rating: Float!
-  totalDeliveries: Float!
+  totalDeliveries: Int!
+  heldOrderCount: Int!
+  heldEarnings: Float!
+  stakeBalance: Float!
+  isBanned: Boolean!
 }
 
 type DeliveryType {
@@ -245,15 +256,18 @@ type Mutation {
   createErrandEscrow(orderId: String!): EscrowType!
   issueInvoice(escrowId: String!, goodsAmount: Float!, deliveryFee: Float): EscrowType!
   acknowledgeInvoice(escrowId: String!): EscrowType!
+  releaseSellerAndPlatform(escrowId: String!): EscrowType!
+  confirmDelivery(escrowId: String!): EscrowType!
   releaseEscrow(escrowId: String!): EscrowType!
   disputeEscrow(escrowId: String!, reason: String!): EscrowType!
   resolveEscrow(escrowId: String!, refundBuyer: Boolean!): EscrowType!
   registerRider(vehicleType: String): RiderProfileType!
   updateRiderLocation(lat: Float!, lng: Float!, isAvailable: Boolean): RiderProfileType!
-  assignRider(deliveryId: String!): DeliveryType!
+  claimDelivery(deliveryId: String!): DeliveryType!
   acceptDelivery(deliveryId: String!): DeliveryType!
   markPickedUp(deliveryId: String!): DeliveryType!
   markDelivered(deliveryId: String!, receiptUrl: String): DeliveryType!
+  upgradeRider(stakeAmount: Float! = 0): RiderProfileType!
   resolveDispute(escrowId: String!, refundBuyer: Boolean!): EscrowType!
   reportTheft(orderId: String!, deliveryId: String!, riderId: String!, amountLost: Float!, description: String!): TheftAbsorptionType!
 }

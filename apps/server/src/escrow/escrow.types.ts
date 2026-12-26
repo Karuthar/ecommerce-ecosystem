@@ -45,6 +45,18 @@ export class EscrowType {
   platformFee: number;
 
   @Field(() => Float)
+  platformShare: number;
+
+  @Field(() => Float)
+  riderBonus: number;
+
+  @Field(() => Float)
+  riderStakeRetain: number;
+
+  @Field(() => Float)
+  lossReserve: number;
+
+  @Field(() => Float)
   totalAmount: number;
 
   @Field()
@@ -55,6 +67,12 @@ export class EscrowType {
 
   @Field({ nullable: true })
   invoiceAcknowledgedAt?: Date;
+
+  @Field({ nullable: true })
+  sellerReleasedAt?: Date;
+
+  @Field({ nullable: true })
+  riderReleasedAt?: Date;
 
   @Field({ nullable: true })
   releasedAt?: Date;
