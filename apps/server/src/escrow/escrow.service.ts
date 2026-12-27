@@ -192,12 +192,18 @@ export class EscrowService {
       role: 'SELLER' | 'RIDER' | 'PLATFORM' | 'RIDER_BONUS' | 'RIDER_STAKE' | 'LOSS_RESERVE' | 'BUYER_LOYALTY' | 'INSURANCE';
     }[] = [];
 
-    if (order.orderType === 'MARKETPLACE' && order.items.length > 0) {
+        if (order.orderType === 'MARKETPLACE' && order.items.length > 0) {
       const sellerId = order.items[0].product?.sellerId;
       if (sellerId) payees.push({ userId: sellerId, amount: escrow.goodsAmount, role: 'SELLER' });
     }
 
     const riderId = order.delivery?.riderId;
+
+    // ERRAND: rider gets the goods amount to shop with (no seller exists for errands)
+    if (order.orderType === 'ERRAND' && riderId && escrow.goodsAmount > 0) {
+      payees.push({ userId: riderId, amount: escrow.goodsAmount, role: 'RIDER' });
+    }
+
     if (riderId && escrow.riderPayoutBase > 0) {
       payees.push({ userId: riderId, amount: escrow.riderPayoutBase, role: 'RIDER' });
     }
