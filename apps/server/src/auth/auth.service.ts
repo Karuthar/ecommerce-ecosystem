@@ -12,9 +12,7 @@ export class AuthService {
 
   async register(email: string, username: string, password: string, role?: string) {
     const existingUser = await this.prisma.user.findFirst({
-      where: {
-        OR: [{ email }, { username }],
-      },
+      where: { OR: [{ email }, { username }] },
     });
 
     if (existingUser) {
@@ -68,6 +66,7 @@ export class AuthService {
         email: user.email,
         username: user.username,
         role: user.role,
+        isKYCVerified: user.isKYCVerified,
       },
     };
   }

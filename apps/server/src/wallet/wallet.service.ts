@@ -12,18 +12,25 @@ type CreditType =
   | 'STAKE_DEPOSIT'
   | 'STAKE_SLASH'
   | 'LOSS_RESERVE_CREDIT'
-  | 'LOSS_RESERVE_DEBIT';
+  | 'LOSS_RESERVE_DEBIT'
+  | 'LOYALTY_CREDIT'
+  | 'BUYER_STAKE_CREDIT'
+  | 'VOUCHER_CREDIT';
 
 @Injectable()
 export class WalletService {
   constructor(private prisma: PrismaService) {}
 
   private async getOrCreateWallet(userId: string) {
-    let wallet = await this.prisma.wallet.findUnique({ where: { userId } });
-    if (!wallet) {
-      wallet = await this.prisma.wallet.create({ data: { userId } });
+    try {
+      return await this.prisma.wallet.create({ data: { userId } });
+    } catch (e: any) {
+      if (e?.code === 'P2002') {
+        // Wallet already exists — someone else created it concurrently
+        return await this.prisma.wallet.findUniqueOrThrow({ where: { userId } });
+      }
+      throw e;
     }
-    return wallet;
   }
 
   async getWallet(userId: string) {
@@ -89,6 +96,34 @@ export class WalletService {
         type,
         amount,
         description,
+        referenceId,
+        status: 'COMPLETED',
+      },
+    });
+    return updated;
+  }
+
+  async redeemVoucher(userId: string, amount: number, referenceId?: string) {
+    if (amount <= 0) throw new BadRequestException('Amount must be greater than 0');
+    const wallet = await this.getOrCreateWallet(userId);
+    if (wallet.voucherBalance < amount) {
+      throw new BadRequestException(
+        `Insufficient voucher balance. Available: ${wallet.voucherBalance}`,
+      );
+    }
+    const updated = await this.prisma.wallet.update({
+      where: { id: wallet.id },
+      data: {
+        voucherBalance: { decrement: amount },
+        balance: { increment: amount },
+      },
+    });
+    await this.prisma.transaction.create({
+      data: {
+        walletId: wallet.id,
+        type: 'TRANSFER',
+        amount,
+        description: `Voucher redeemed${referenceId ? ` for ${referenceId}` : ''}`,
         referenceId,
         status: 'COMPLETED',
       },

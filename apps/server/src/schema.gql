@@ -249,7 +249,7 @@ type Query {
 }
 
 type Mutation {
-  register(email: String!, username: String!, password: String!): AuthPayload!
+  register(email: String!, username: String!, password: String!, role: String): AuthPayload!
   login(email: String!, password: String!): AuthPayload!
   createProduct(input: CreateProductInput!): ProductType!
   updateProduct(id: String!, input: UpdateProductInput!): ProductType!

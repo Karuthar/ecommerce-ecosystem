@@ -192,7 +192,7 @@ export class EscrowService {
       role: 'SELLER' | 'RIDER' | 'PLATFORM' | 'RIDER_BONUS' | 'RIDER_STAKE' | 'LOSS_RESERVE' | 'BUYER_LOYALTY' | 'INSURANCE';
     }[] = [];
 
-        if (order.orderType === 'MARKETPLACE' && order.items.length > 0) {
+    if (order.orderType === 'MARKETPLACE' && order.items.length > 0) {
       const sellerId = order.items[0].product?.sellerId;
       if (sellerId) payees.push({ userId: sellerId, amount: escrow.goodsAmount, role: 'SELLER' });
     }
@@ -363,9 +363,16 @@ export class EscrowService {
   }
 
   private async creditLoyalty(userId: string, amount: number, referenceId: string) {
-    const wallet = await this.prisma.wallet.findUnique({ where: { userId } });
-    let w = wallet;
-    if (!w) w = await this.prisma.wallet.create({ data: { userId } });
+    let w;
+    try {
+      w = await this.prisma.wallet.create({ data: { userId } });
+    } catch (e: any) {
+      if (e?.code === 'P2002') {
+        w = await this.prisma.wallet.findUniqueOrThrow({ where: { userId } });
+      } else {
+        throw e;
+      }
+    }
 
     const newBalance = Math.round((w.loyaltyBalance + amount) * 100) / 100;
 

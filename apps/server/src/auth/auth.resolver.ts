@@ -1,4 +1,4 @@
-import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
+import { Args, Mutation, Query, Resolver, ObjectType, Field, ID } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { GqlAuthGuard } from './gql-auth.guard';
@@ -13,8 +13,9 @@ export class AuthResolver {
     @Args('email') email: string,
     @Args('username') username: string,
     @Args('password') password: string,
+    @Args('role', { nullable: true }) role?: string,
   ) {
-    return this.authService.register(email, username, password);
+    return this.authService.register(email, username, password, role);
   }
 
   @Mutation(() => AuthPayload)
@@ -31,8 +32,6 @@ export class AuthResolver {
     return this.authService.validateUser(user.id);
   }
 }
-
-import { ObjectType, Field, ID } from '@nestjs/graphql';
 
 @ObjectType()
 export class UserType {
