@@ -30,4 +30,14 @@ export class WalletResolver {
   ) {
     return this.walletService.fundWallet(user.id, amount, description);
   }
+
+  @Mutation(() => WalletType)
+  @UseGuards(GqlAuthGuard)
+  async redeemVoucher(
+    @CurrentUser() user: any,
+    @Args('amount', { type: () => Float }) amount: number,
+    @Args('referenceId', { nullable: true }) referenceId?: string,
+  ) {
+    return this.walletService.redeemVoucher(user.id, amount, referenceId);
+  }
 }

@@ -28,6 +28,36 @@ export class OrderItemType {
 }
 
 @ObjectType()
+export class OrderEscrowSummaryType {
+  @Field(() => ID)
+  id: string;
+
+  @Field()
+  status: string;
+
+  @Field(() => Float)
+  totalAmount: number;
+
+  @Field(() => Float, { nullable: true })
+  buyerLoyalty?: number;
+
+  @Field(() => Float, { nullable: true })
+  riderPayoutBase?: number;
+}
+
+@ObjectType()
+export class OrderDeliverySummaryType {
+  @Field(() => ID)
+  id: string;
+
+  @Field()
+  status: string;
+
+  @Field({ nullable: true })
+  riderId?: string;
+}
+
+@ObjectType()
 export class OrderType {
   @Field(() => ID)
   id: string;
@@ -94,4 +124,10 @@ export class OrderType {
 
   @Field(() => [OrderItemType])
   items: OrderItemType[];
+
+  @Field(() => OrderEscrowSummaryType, { nullable: true })
+  escrow?: OrderEscrowSummaryType;
+
+  @Field(() => OrderDeliverySummaryType, { nullable: true })
+  delivery?: OrderDeliverySummaryType;
 }

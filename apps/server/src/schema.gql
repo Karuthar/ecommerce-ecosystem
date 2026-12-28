@@ -70,6 +70,20 @@ type OrderItemType {
   errandNotes: String
 }
 
+type OrderEscrowSummaryType {
+  id: ID!
+  status: String!
+  totalAmount: Float!
+  buyerLoyalty: Float
+  riderPayoutBase: Float
+}
+
+type OrderDeliverySummaryType {
+  id: ID!
+  status: String!
+  riderId: String
+}
+
 type OrderType {
   id: ID!
   orderNumber: String!
@@ -93,6 +107,8 @@ type OrderType {
   createdAt: DateTime!
   updatedAt: DateTime!
   items: [OrderItemType!]!
+  escrow: OrderEscrowSummaryType
+  delivery: OrderDeliverySummaryType
 }
 
 type WalletType {
@@ -262,6 +278,7 @@ type Mutation {
   createErrandOrder(errandDescription: String!, estimatedGoodsAmount: Float!, distanceKm: Float = 0, isPeak: Boolean = false, shippingAddress: String, notes: String): OrderType!
   cancelOrder(id: String!): OrderType!
   fundWallet(amount: Float!, description: String): WalletType!
+  redeemVoucher(amount: Float!, referenceId: String): WalletType!
   createMarketplaceEscrow(orderId: String!): EscrowType!
   createErrandEscrow(orderId: String!): EscrowType!
   issueInvoice(escrowId: String!, goodsAmount: Float!, deliveryFee: Float): EscrowType!
