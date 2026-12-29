@@ -15,14 +15,12 @@ export const PEAK_MULTIPLIER = 1.25;
 export const FAST_ERRAND_GOODS_CAP = 900;
 export const FAST_ERRAND_DISTANCE_INCLUDED_KM = 1;
 
-// FAST_ERRAND flat 100 split (C1 blended)
 export const FAST_ERRAND_RIDER = 65;
 export const FAST_ERRAND_STAKE = 10;
 export const FAST_ERRAND_PLATFORM = 8;
 export const FAST_ERRAND_RESERVE = 10;
 export const FAST_ERRAND_LOYALTY = 7;
 
-// SHOPPING base 100 split (no platform share in base — platform income comes from the 1.25% fee)
 export const SHOPPING_BASE_RIDER = 73;
 export const SHOPPING_BASE_STAKE = 10;
 export const SHOPPING_BASE_RESERVE = 10;
@@ -60,6 +58,20 @@ export interface ShoppingSplit {
   totalAmount: number;
 }
 
+export interface ErrandQuote {
+  orderCategory: ServiceCategory;
+  goodsAmount: number;
+  deliveryFee: number;
+  platformFee: number;
+  totalAmount: number;
+  distanceKm: number;
+  isPeak: boolean;
+  buyerLoyalty: number;
+  riderPayout: number;
+  riderStake: number;
+  estimatedDeliveryMinutes: number;
+}
+
 @Injectable()
 export class PricingService {
   private round2(n: number): number {
@@ -86,9 +98,11 @@ export class PricingService {
     return this.round2(withPeak);
   }
 
-  // Category gate: goods ≤ 900 → FAST_ERRAND; goods > 900 → SHOPPING (any distance)
-  chooseCategory(goodsAmount: number): ServiceCategory {
-    return goodsAmount <= FAST_ERRAND_GOODS_CAP ? 'FAST_ERRAND' : 'SHOPPING';
+  chooseCategory(goodsAmount: number, distanceKm: number): ServiceCategory {
+    if (goodsAmount <= FAST_ERRAND_GOODS_CAP && distanceKm <= FAST_ERRAND_DISTANCE_INCLUDED_KM) {
+      return 'FAST_ERRAND';
+    }
+    return 'SHOPPING';
   }
 
   quoteFastErrand(goodsAmount: number, distanceKm: number): FastErrandSplit {
@@ -97,7 +111,9 @@ export class PricingService {
     }
     const extraKm = Math.max(0, distanceKm - FAST_ERRAND_DISTANCE_INCLUDED_KM);
     const extraKmFee = this.round2(DELIVERY_PER_KM * extraKm);
-    const deliveryFee = this.round2(FAST_ERRAND_RIDER + FAST_ERRAND_STAKE + FAST_ERRAND_PLATFORM + FAST_ERRAND_RESERVE + FAST_ERRAND_LOYALTY + extraKmFee);
+    const deliveryFee = this.round2(
+      FAST_ERRAND_RIDER + FAST_ERRAND_STAKE + FAST_ERRAND_PLATFORM + FAST_ERRAND_RESERVE + FAST_ERRAND_LOYALTY + extraKmFee,
+    );
     const totalAmount = this.round2(goodsAmount + deliveryFee);
 
     return {
@@ -116,13 +132,11 @@ export class PricingService {
 
   quoteShopping(goodsAmount: number, distanceKm: number, isPeak: boolean = false): ShoppingSplit {
     const deliveryFee = this.calculateDeliveryFee(distanceKm, isPeak);
-    const extraKmFee = this.round2(deliveryFee - DELIVERY_BASE_FEE * (isPeak ? PEAK_MULTIPLIER : 1));
-    const baseFee = this.round2(deliveryFee - extraKmFee);
+    const baseWithPeak = this.round2(DELIVERY_BASE_FEE * (isPeak ? PEAK_MULTIPLIER : 1));
+    const extraKmFee = this.round2(deliveryFee - baseWithPeak);
     const fees = this.calculatePlatformFee(goodsAmount, deliveryFee);
     const totalAmount = this.round2(goodsAmount + deliveryFee + fees.platformFee);
 
-    // The base 100 (× peak) is split 73/10/10/7 (no platform share)
-    const baseWithPeak = this.round2(DELIVERY_BASE_FEE * (isPeak ? PEAK_MULTIPLIER : 1));
     const baseRider = this.round2(SHOPPING_BASE_RIDER * (isPeak ? PEAK_MULTIPLIER : 1));
     const baseStake = this.round2(SHOPPING_BASE_STAKE * (isPeak ? PEAK_MULTIPLIER : 1));
     const baseReserve = this.round2(SHOPPING_BASE_RESERVE * (isPeak ? PEAK_MULTIPLIER : 1));
@@ -148,7 +162,6 @@ export class PricingService {
     };
   }
 
-  // Backwards compatibility: SHOPPING quote
   quoteOrder(goodsAmount: number, distanceKm: number, isPeak: boolean = false) {
     const s = this.quoteShopping(goodsAmount, distanceKm, isPeak);
     return {
@@ -163,6 +176,54 @@ export class PricingService {
       lossReserve: s.lossReserveFee + s.lossReserveBase,
       buyerLoyalty: s.buyerLoyaltyBase,
       totalAmount: s.totalAmount,
+    };
+  }
+
+  /**
+   * Errand quote (returns breakdown without creating an order).
+   * Estimated delivery time: 10 min/km + 15 min shopping + 5 min handoff.
+   */
+  quoteErrand(goodsAmount: number, distanceKm: number, isPeak: boolean = false): ErrandQuote {
+    const category = this.chooseCategory(goodsAmount, distanceKm);
+    let deliveryFee: number;
+    let platformFee: number;
+    let totalAmount: number;
+    let buyerLoyalty: number;
+    let riderPayout: number;
+    let riderStake: number;
+
+    if (category === 'FAST_ERRAND') {
+      const q = this.quoteFastErrand(goodsAmount, distanceKm);
+      deliveryFee = q.deliveryFee;
+      platformFee = q.platformShare + q.lossReserve + q.buyerLoyalty;
+      totalAmount = q.totalAmount;
+      buyerLoyalty = q.buyerLoyalty;
+      riderPayout = q.riderPayout;
+      riderStake = q.riderStake;
+    } else {
+      const q = this.quoteShopping(goodsAmount, distanceKm, isPeak);
+      deliveryFee = q.deliveryFee;
+      platformFee = q.platformFee;
+      totalAmount = q.totalAmount;
+      buyerLoyalty = q.buyerLoyaltyBase;
+      riderPayout = q.riderPayoutBase;
+      riderStake = q.riderStakeBase + q.riderStakeRetain;
+    }
+
+    const estimatedDeliveryMinutes = Math.max(20, Math.round(distanceKm * 10) + 15 + 5);
+
+    return {
+      orderCategory: category,
+      goodsAmount,
+      deliveryFee,
+      platformFee,
+      totalAmount,
+      distanceKm,
+      isPeak,
+      buyerLoyalty,
+      riderPayout,
+      riderStake,
+      estimatedDeliveryMinutes,
     };
   }
 }

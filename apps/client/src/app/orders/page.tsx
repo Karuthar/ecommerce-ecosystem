@@ -7,6 +7,9 @@ import { gql } from '../../lib/api';
 import {
   MY_ORDERS_QUERY,
   CREATE_MARKETPLACE_ESCROW_MUTATION,
+  CREATE_ERRAND_ESCROW_MUTATION,
+  ISSUE_INVOICE_MUTATION,
+  ACKNOWLEDGE_INVOICE_MUTATION,
   RELEASE_SELLER_AND_PLATFORM_MUTATION,
   CONFIRM_DELIVERY_MUTATION,
   DISPUTE_ESCROW_MUTATION,
@@ -66,19 +69,12 @@ export default function OrdersPage() {
   };
 
   useEffect(() => {
-    if (!authLoading && user) {
-      fetchOrders();
-    } else if (!authLoading && !user) {
-      setLoading(false);
-    }
+    if (!authLoading && user) fetchOrders();
+    else if (!authLoading && !user) setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, user]);
 
-  const runMutation = async (
-    mutation: string,
-    variables: Record<string, any>,
-    orderId: string,
-  ) => {
+  const runMutation = async (mutation: string, variables: Record<string, any>, orderId: string) => {
     setBusyId(orderId);
     setError('');
     try {
@@ -91,15 +87,23 @@ export default function OrdersPage() {
     }
   };
 
-  const createEscrow = (order: Order) =>
-    runMutation(CREATE_MARKETPLACE_ESCROW_MUTATION, { orderId: order.id }, order.id);
+  const fundEscrow = (order: Order) => {
+    const m = order.orderType === 'ERRAND' ? CREATE_ERRAND_ESCROW_MUTATION : CREATE_MARKETPLACE_ESCROW_MUTATION;
+    return runMutation(m, { orderId: order.id }, order.id);
+  };
 
-  const releaseSellerAndPlatform = (order: Order) =>
+  const issueInvoice = (order: Order) =>
     runMutation(
-      RELEASE_SELLER_AND_PLATFORM_MUTATION,
-      { escrowId: order.escrow!.id },
+      ISSUE_INVOICE_MUTATION,
+      { escrowId: order.escrow!.id, goodsAmount: order.goodsAmount, deliveryFee: order.deliveryFee },
       order.id,
     );
+
+  const acknowledgeInvoice = (order: Order) =>
+    runMutation(ACKNOWLEDGE_INVOICE_MUTATION, { escrowId: order.escrow!.id }, order.id);
+
+  const releaseSellerAndPlatform = (order: Order) =>
+    runMutation(RELEASE_SELLER_AND_PLATFORM_MUTATION, { escrowId: order.escrow!.id }, order.id);
 
   const confirmDelivery = (order: Order) =>
     runMutation(CONFIRM_DELIVERY_MUTATION, { escrowId: order.escrow!.id }, order.id);
@@ -147,14 +151,7 @@ export default function OrdersPage() {
             <div key={o.id} style={{ background: 'white', borderRadius: '0.5rem', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
               <div
                 onClick={() => setExpandedId(expandedId === o.id ? null : o.id)}
-                style={{
-                  padding: '1rem',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: '1rem',
-                }}
+                style={{ padding: '1rem', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}
               >
                 <div>
                   <div style={{ fontWeight: 600 }}>{o.orderNumber}</div>
@@ -174,9 +171,7 @@ export default function OrdersPage() {
                     <h4 style={{ marginBottom: '0.5rem' }}>Items</h4>
                     {o.items.map((it) => (
                       <div key={it.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', marginBottom: '0.25rem' }}>
-                        <span>
-                          {it.productName} × {it.quantity}
-                        </span>
+                        <span>{it.productName} × {it.quantity}</span>
                         <span>{it.total.toFixed(2)} DEBIT</span>
                       </div>
                     ))}
@@ -192,52 +187,38 @@ export default function OrdersPage() {
                   <div style={{ fontSize: '0.85rem', marginBottom: '1rem' }}>
                     <div>Paid: <strong>{o.isPaid ? '✅' : '❌'}</strong></div>
                     <div>Delivered: <strong>{o.isDelivered ? '✅' : '❌'}</strong></div>
-                    {o.escrow && (
-                      <div>
-                        Escrow: <strong>{o.escrow.status}</strong> ({o.escrow.totalAmount.toFixed(2)})
-                      </div>
-                    )}
-                    {o.delivery && (
-                      <div>
-                        Delivery: <strong>{o.delivery.status}</strong>
-                      </div>
-                    )}
+                    {o.escrow && <div>Escrow: <strong>{o.escrow.status}</strong> ({o.escrow.totalAmount.toFixed(2)})</div>}
+                    {o.delivery && <div>Delivery: <strong>{o.delivery.status}</strong></div>}
                   </div>
 
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                     {!o.escrow && o.status === 'PENDING' && (
-                      <button
-                        onClick={() => createEscrow(o)}
-                        disabled={busyId === o.id}
-                        style={{ background: '#667eea', color: 'white', border: 'none', padding: '0.5rem 1rem', borderRadius: '0.25rem', fontWeight: 600, cursor: 'pointer' }}
-                      >
+                      <button onClick={() => fundEscrow(o)} disabled={busyId === o.id} style={{ background: '#667eea', color: 'white', border: 'none', padding: '0.5rem 1rem', borderRadius: '0.25rem', fontWeight: 600, cursor: 'pointer' }}>
                         Fund escrow
                       </button>
                     )}
+                    {o.escrow && o.escrow.status === 'FUNDED' && o.delivery?.status === 'DELIVERED' && (
+                      <button onClick={() => issueInvoice(o)} disabled={busyId === o.id} style={{ background: '#805ad5', color: 'white', border: 'none', padding: '0.5rem 1rem', borderRadius: '0.25rem', fontWeight: 600, cursor: 'pointer' }}>
+                        Issue invoice
+                      </button>
+                    )}
+                    {o.escrow && o.escrow.status === 'INVOICED' && (
+                      <button onClick={() => acknowledgeInvoice(o)} disabled={busyId === o.id} style={{ background: '#dd6b20', color: 'white', border: 'none', padding: '0.5rem 1rem', borderRadius: '0.25rem', fontWeight: 600, cursor: 'pointer' }}>
+                        Acknowledge invoice
+                      </button>
+                    )}
                     {o.escrow && o.escrow.status === 'ACKNOWLEDGED' && (
-                      <button
-                        onClick={() => releaseSellerAndPlatform(o)}
-                        disabled={busyId === o.id}
-                        style={{ background: '#38a169', color: 'white', border: 'none', padding: '0.5rem 1rem', borderRadius: '0.25rem', fontWeight: 600, cursor: 'pointer' }}
-                      >
+                      <button onClick={() => releaseSellerAndPlatform(o)} disabled={busyId === o.id} style={{ background: '#38a169', color: 'white', border: 'none', padding: '0.5rem 1rem', borderRadius: '0.25rem', fontWeight: 600, cursor: 'pointer' }}>
                         Release seller + platform
                       </button>
                     )}
                     {o.escrow && o.delivery?.status === 'DELIVERED' && o.escrow.status !== 'RELEASED' && (
-                      <button
-                        onClick={() => confirmDelivery(o)}
-                        disabled={busyId === o.id}
-                        style={{ background: '#3182ce', color: 'white', border: 'none', padding: '0.5rem 1rem', borderRadius: '0.25rem', fontWeight: 600, cursor: 'pointer' }}
-                      >
+                      <button onClick={() => confirmDelivery(o)} disabled={busyId === o.id} style={{ background: '#3182ce', color: 'white', border: 'none', padding: '0.5rem 1rem', borderRadius: '0.25rem', fontWeight: 600, cursor: 'pointer' }}>
                         Confirm delivery
                       </button>
                     )}
                     {o.escrow && ['FUNDED', 'INVOICED', 'ACKNOWLEDGED'].includes(o.escrow.status) && (
-                      <button
-                        onClick={() => dispute(o)}
-                        disabled={busyId === o.id}
-                        style={{ background: 'white', color: '#e53e3e', border: '1px solid #e53e3e', padding: '0.5rem 1rem', borderRadius: '0.25rem', cursor: 'pointer' }}
-                      >
+                      <button onClick={() => dispute(o)} disabled={busyId === o.id} style={{ background: 'white', color: '#e53e3e', border: '1px solid #e53e3e', padding: '0.5rem 1rem', borderRadius: '0.25rem', cursor: 'pointer' }}>
                         Dispute
                       </button>
                     )}

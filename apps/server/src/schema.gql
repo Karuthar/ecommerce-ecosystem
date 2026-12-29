@@ -111,6 +111,20 @@ type OrderType {
   delivery: OrderDeliverySummaryType
 }
 
+type ErrandQuoteType {
+  orderCategory: String!
+  goodsAmount: Float!
+  deliveryFee: Float!
+  platformFee: Float!
+  totalAmount: Float!
+  distanceKm: Float!
+  isPeak: Boolean!
+  buyerLoyalty: Float!
+  riderPayout: Float!
+  riderStake: Float!
+  estimatedDeliveryMinutes: Int!
+}
+
 type WalletType {
   id: ID!
   balance: Float!
@@ -188,6 +202,16 @@ type RiderProfileType {
   isBanned: Boolean!
 }
 
+type DeliveryOrderSummaryType {
+  id: ID!
+  orderNumber: String!
+  orderCategory: String!
+  goodsAmount: Float!
+  deliveryFee: Float!
+  distanceKm: Float!
+  description: String
+}
+
 type DeliveryType {
   id: ID!
   orderId: String!
@@ -203,6 +227,7 @@ type DeliveryType {
   receiptUrl: String
   createdAt: DateTime!
   updatedAt: DateTime!
+  order: DeliveryOrderSummaryType
 }
 
 type AdminUserType {
@@ -253,10 +278,12 @@ type Query {
   myCart: CartType!
   myOrders: [OrderType!]!
   order(id: String!): OrderType!
+  quoteErrand(goodsAmount: Float!, distanceKm: Float! = 0, isPeak: Boolean! = false): ErrandQuoteType!
   myWallet: WalletType!
   myTransactions: [TransactionType!]!
   myEscrows: [EscrowType!]!
   escrow(id: String!): EscrowType!
+  myRiderProfile: RiderProfileType
   availableDeliveries: [DeliveryType!]!
   myDeliveries: [DeliveryType!]!
   allUsers: [AdminUserType!]!

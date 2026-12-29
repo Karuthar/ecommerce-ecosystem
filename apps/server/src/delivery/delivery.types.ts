@@ -46,6 +46,30 @@ export class RiderProfileType {
 }
 
 @ObjectType()
+export class DeliveryOrderSummaryType {
+  @Field(() => ID)
+  id: string;
+
+  @Field()
+  orderNumber: string;
+
+  @Field()
+  orderCategory: string;
+
+  @Field(() => Float)
+  goodsAmount: number;
+
+  @Field(() => Float)
+  deliveryFee: number;
+
+  @Field(() => Float)
+  distanceKm: number;
+
+  @Field({ nullable: true })
+  description?: string;
+}
+
+@ObjectType()
 export class DeliveryType {
   @Field(() => ID)
   id: string;
@@ -88,4 +112,7 @@ export class DeliveryType {
 
   @Field()
   updatedAt: Date;
+
+  @Field(() => DeliveryOrderSummaryType, { nullable: true })
+  order?: DeliveryOrderSummaryType;
 }

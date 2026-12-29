@@ -1,6 +1,6 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { PricingService, FAST_ERRAND_GOODS_CAP } from '../pricing/pricing.service';
+import { PricingService } from '../pricing/pricing.service';
 
 @Injectable()
 export class OrdersService {
@@ -26,7 +26,7 @@ export class OrdersService {
     }
 
     const goodsAmount = cart.items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-    const category = this.pricing.chooseCategory(goodsAmount);
+    const category = this.pricing.chooseCategory(goodsAmount, distanceKm);
 
     let deliveryFee: number;
     let platformFee: number;
@@ -35,7 +35,7 @@ export class OrdersService {
     if (category === 'FAST_ERRAND') {
       const q = this.pricing.quoteFastErrand(goodsAmount, distanceKm);
       deliveryFee = q.deliveryFee;
-      platformFee = q.platformShare + q.lossReserve + q.buyerLoyalty; // all "non-rider" pieces counted as fee
+      platformFee = q.platformShare + q.lossReserve + q.buyerLoyalty;
       totalAmount = q.totalAmount;
     } else {
       const q = this.pricing.quoteShopping(goodsAmount, distanceKm, isPeak);
@@ -109,7 +109,7 @@ export class OrdersService {
       throw new BadRequestException('Estimated goods amount must be greater than 0');
     }
 
-    const category = this.pricing.chooseCategory(estimatedGoodsAmount);
+    const category = this.pricing.chooseCategory(estimatedGoodsAmount, distanceKm);
 
     let deliveryFee: number;
     let platformFee: number;

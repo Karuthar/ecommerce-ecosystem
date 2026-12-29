@@ -174,3 +174,212 @@ export const DISPUTE_ESCROW_MUTATION = `
     }
   }
 `;
+
+export const ISSUE_INVOICE_MUTATION = `
+  mutation IssueInvoice($escrowId: String!, $goodsAmount: Float!, $deliveryFee: Float) {
+    issueInvoice(escrowId: $escrowId, goodsAmount: $goodsAmount, deliveryFee: $deliveryFee) {
+      id
+      status
+      totalAmount
+    }
+  }
+`;
+
+export const ACKNOWLEDGE_INVOICE_MUTATION = `
+  mutation AcknowledgeInvoice($escrowId: String!) {
+    acknowledgeInvoice(escrowId: $escrowId) {
+      id
+      status
+      payees { role amount }
+    }
+  }
+`;
+
+// ---- Errands ----
+export const CREATE_ERRAND_ORDER_MUTATION = `
+  mutation CreateErrandOrder(
+    $errandDescription: String!
+    $estimatedGoodsAmount: Float!
+    $distanceKm: Float
+    $isPeak: Boolean
+    $shippingAddress: String
+    $notes: String
+  ) {
+    createErrandOrder(
+      errandDescription: $errandDescription
+      estimatedGoodsAmount: $estimatedGoodsAmount
+      distanceKm: $distanceKm
+      isPeak: $isPeak
+      shippingAddress: $shippingAddress
+      notes: $notes
+    ) {
+      id
+      orderNumber
+      orderCategory
+      orderType
+      totalAmount
+      goodsAmount
+      deliveryFee
+      platformFee
+      status
+    }
+  }
+`;
+
+export const CREATE_ERRAND_ESCROW_MUTATION = `
+  mutation CreateErrandEscrow($orderId: String!) {
+    createErrandEscrow(orderId: $orderId) {
+      id
+      status
+      totalAmount
+    }
+  }
+`;
+
+export const QUOTE_ERRAND_QUERY = `
+  query QuoteErrand($goodsAmount: Float!, $distanceKm: Float, $isPeak: Boolean) {
+    quoteErrand(goodsAmount: $goodsAmount, distanceKm: $distanceKm, isPeak: $isPeak) {
+      orderCategory
+      goodsAmount
+      deliveryFee
+      platformFee
+      totalAmount
+      distanceKm
+      isPeak
+      buyerLoyalty
+      riderPayout
+      riderStake
+      estimatedDeliveryMinutes
+    }
+  }
+`;
+
+// ---- Rider ----
+export const MY_RIDER_PROFILE_QUERY = `
+  query MyRiderProfile {
+    myRiderProfile {
+      id
+      userId
+      tier
+      vehicleType
+      capabilities
+      isAvailable
+      rating
+      totalDeliveries
+      heldOrderCount
+      heldEarnings
+      stakeBalance
+      isBanned
+    }
+  }
+`;
+
+export const REGISTER_RIDER_MUTATION = `
+  mutation RegisterRider($vehicleType: String) {
+    registerRider(vehicleType: $vehicleType) {
+      id
+      userId
+      tier
+      vehicleType
+      capabilities
+      isAvailable
+      rating
+      totalDeliveries
+      heldOrderCount
+      heldEarnings
+      stakeBalance
+      isBanned
+    }
+  }
+`;
+
+export const AVAILABLE_DELIVERIES_QUERY = `
+  query AvailableDeliveries {
+    availableDeliveries {
+      id
+      orderId
+      status
+      createdAt
+      order {
+        id
+        orderNumber
+        orderCategory
+        goodsAmount
+        deliveryFee
+        distanceKm
+        description
+      }
+    }
+  }
+`;
+
+export const MY_DELIVERIES_QUERY = `
+  query MyDeliveries {
+    myDeliveries {
+      id
+      orderId
+      status
+      acceptedAt
+      pickedUpAt
+      deliveredAt
+      createdAt
+      order {
+        id
+        orderNumber
+        orderCategory
+        goodsAmount
+        deliveryFee
+        distanceKm
+        description
+      }
+    }
+  }
+`;
+
+export const CLAIM_DELIVERY_MUTATION = `
+  mutation ClaimDelivery($deliveryId: String!) {
+    claimDelivery(deliveryId: $deliveryId) {
+      id
+      status
+      riderId
+    }
+  }
+`;
+
+export const ACCEPT_DELIVERY_MUTATION = `
+  mutation AcceptDelivery($deliveryId: String!) {
+    acceptDelivery(deliveryId: $deliveryId) {
+      id
+      status
+    }
+  }
+`;
+
+export const MARK_PICKED_UP_MUTATION = `
+  mutation MarkPickedUp($deliveryId: String!) {
+    markPickedUp(deliveryId: $deliveryId) {
+      id
+      status
+    }
+  }
+`;
+
+export const MARK_DELIVERED_MUTATION = `
+  mutation MarkDelivered($deliveryId: String!, $receiptUrl: String) {
+    markDelivered(deliveryId: $deliveryId, receiptUrl: $receiptUrl) {
+      id
+      status
+      deliveredAt
+    }
+  }
+`;
+
+export const UPGRADE_RIDER_MUTATION = `
+  mutation UpgradeRider($stakeAmount: Float!) {
+    upgradeRider(stakeAmount: $stakeAmount) {
+      id
+      tier
+      stakeBalance
+    }
+  }
+`;

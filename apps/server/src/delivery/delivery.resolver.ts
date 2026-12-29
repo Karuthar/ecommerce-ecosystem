@@ -9,6 +9,12 @@ import { DeliveryType, RiderProfileType } from './delivery.types';
 export class DeliveryResolver {
   constructor(private deliveryService: DeliveryService) {}
 
+  @Query(() => RiderProfileType, { nullable: true })
+  @UseGuards(GqlAuthGuard)
+  async myRiderProfile(@CurrentUser() user: any) {
+    return this.deliveryService.myRiderProfile(user.id);
+  }
+
   @Mutation(() => RiderProfileType)
   @UseGuards(GqlAuthGuard)
   async registerRider(@CurrentUser() user: any, @Args('vehicleType', { nullable: true }) vehicleType?: string) {
