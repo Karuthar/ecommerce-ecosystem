@@ -9,7 +9,6 @@ import { ProductType, CreateProductInput, UpdateProductInput } from './products.
 export class ProductsResolver {
   constructor(private productsService: ProductsService) {}
 
-  // Public: List all products
   @Query(() => [ProductType])
   async products(
     @Args('category', { nullable: true }) category?: string,
@@ -18,30 +17,23 @@ export class ProductsResolver {
     return this.productsService.findAll({ category, search });
   }
 
-  // Public: Get single product
+  @Query(() => [ProductType])
+  @UseGuards(GqlAuthGuard)
+  async myProducts(@CurrentUser() user: any) {
+    return this.productsService.myProducts(user.id);
+  }
+
   @Query(() => ProductType)
   async product(@Args('id') id: string) {
     return this.productsService.findOne(id);
   }
 
-  // Protected: Get my products (as seller)
-  @Query(() => [ProductType])
-  @UseGuards(GqlAuthGuard)
-  async myProducts(@CurrentUser() user: any) {
-    return this.productsService.findBySeller(user.id);
-  }
-
-  // Protected: Create product
   @Mutation(() => ProductType)
   @UseGuards(GqlAuthGuard)
-  async createProduct(
-    @CurrentUser() user: any,
-    @Args('input') input: CreateProductInput,
-  ) {
+  async createProduct(@CurrentUser() user: any, @Args('input') input: CreateProductInput) {
     return this.productsService.create(user.id, input);
   }
 
-  // Protected: Update product
   @Mutation(() => ProductType)
   @UseGuards(GqlAuthGuard)
   async updateProduct(
@@ -52,13 +44,9 @@ export class ProductsResolver {
     return this.productsService.update(id, user.id, input);
   }
 
-  // Protected: Delete product
   @Mutation(() => ProductType)
   @UseGuards(GqlAuthGuard)
-  async deleteProduct(
-    @CurrentUser() user: any,
-    @Args('id') id: string,
-  ) {
+  async deleteProduct(@CurrentUser() user: any, @Args('id') id: string) {
     return this.productsService.remove(id, user.id);
   }
 }

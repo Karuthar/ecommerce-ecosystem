@@ -1,0 +1,1 @@
+Get-NetTCPConnection -LocalPort 4200 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }; Remove-Item -Recurse -Force "$PSScriptRoot\apps\client\.next" -ErrorAction SilentlyContinue; Set-Location "$PSScriptRoot\apps\client"; pnpm exec next dev -p 4200

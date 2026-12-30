@@ -1,7 +1,7 @@
 // ---- Products ----
 export const PRODUCTS_QUERY = `
-  query Products {
-    products {
+  query Products($category: String, $search: String) {
+    products(category: $category, search: $search) {
       id
       name
       description
@@ -10,6 +10,56 @@ export const PRODUCTS_QUERY = `
       category
       quantity
       imageUrls
+    }
+  }
+`;
+
+export const MY_PRODUCTS_QUERY = `
+  query MyProducts {
+    myProducts {
+      id
+      name
+      description
+      price
+      currency
+      category
+      subCategory
+      quantity
+      imageUrls
+      isActive
+      createdAt
+    }
+  }
+`;
+
+export const CREATE_PRODUCT_MUTATION = `
+  mutation CreateProduct($input: CreateProductInput!) {
+    createProduct(input: $input) {
+      id
+      name
+      price
+      category
+      quantity
+    }
+  }
+`;
+
+export const UPDATE_PRODUCT_MUTATION = `
+  mutation UpdateProduct($id: String!, $input: UpdateProductInput!) {
+    updateProduct(id: $id, input: $input) {
+      id
+      name
+      price
+      quantity
+      isActive
+    }
+  }
+`;
+
+export const DELETE_PRODUCT_MUTATION = `
+  mutation DeleteProduct($id: String!) {
+    deleteProduct(id: $id) {
+      id
     }
   }
 `;
@@ -101,6 +151,7 @@ export const MY_ORDERS_QUERY = `
       orderNumber
       orderCategory
       orderType
+      errandType
       status
       totalAmount
       goodsAmount
@@ -109,6 +160,8 @@ export const MY_ORDERS_QUERY = `
       isPaid
       isDelivered
       createdAt
+      pickupAddress
+      destinationAddress
       items { id productName quantity price total }
       escrow { id status totalAmount buyerLoyalty riderPayoutBase }
       delivery { id status riderId }
@@ -123,6 +176,7 @@ export const ORDER_QUERY = `
       orderNumber
       orderCategory
       orderType
+      errandType
       status
       totalAmount
       goodsAmount
@@ -132,6 +186,28 @@ export const ORDER_QUERY = `
       isDelivered
       createdAt
       items { id productName quantity price total }
+      escrow { id status totalAmount }
+      delivery { id status riderId }
+    }
+  }
+`;
+
+export const MY_PRODUCT_ORDERS_QUERY = `
+  query MyProductOrders {
+    myProductOrders {
+      id
+      orderNumber
+      orderCategory
+      orderType
+      status
+      totalAmount
+      goodsAmount
+      deliveryFee
+      platformFee
+      isPaid
+      isDelivered
+      createdAt
+      items { id productId productName quantity price total }
       escrow { id status totalAmount }
       delivery { id status riderId }
     }
@@ -204,6 +280,9 @@ export const CREATE_ERRAND_ORDER_MUTATION = `
     $isPeak: Boolean
     $shippingAddress: String
     $notes: String
+    $errandType: String
+    $pickupAddress: String
+    $destinationAddress: String
   ) {
     createErrandOrder(
       errandDescription: $errandDescription
@@ -212,11 +291,15 @@ export const CREATE_ERRAND_ORDER_MUTATION = `
       isPeak: $isPeak
       shippingAddress: $shippingAddress
       notes: $notes
+      errandType: $errandType
+      pickupAddress: $pickupAddress
+      destinationAddress: $destinationAddress
     ) {
       id
       orderNumber
       orderCategory
       orderType
+      errandType
       totalAmount
       goodsAmount
       deliveryFee
@@ -380,6 +463,61 @@ export const UPGRADE_RIDER_MUTATION = `
       id
       tier
       stakeBalance
+    }
+  }
+`;
+
+// ---- Admin ----
+export const PLATFORM_STATS_QUERY = `
+  query PlatformStats {
+    platformStats {
+      totalUsers
+      totalSellers
+      totalRiders
+      totalOrders
+      completedOrders
+      totalEscrows
+      disputedEscrows
+      totalPlatformFeesCollected
+      totalEscrowVolume
+      lossReserveBalance
+    }
+  }
+`;
+
+export const ALL_USERS_QUERY = `
+  query AllUsers {
+    allUsers {
+      id
+      email
+      username
+      role
+      isActive
+      isKYCVerified
+      createdAt
+    }
+  }
+`;
+
+export const DISPUTED_ESCROWS_QUERY = `
+  query DisputedEscrows {
+    disputedEscrows {
+      id
+      orderId
+      buyerId
+      totalAmount
+      status
+      disputedAt
+      resolvedAt
+    }
+  }
+`;
+
+export const RESOLVE_DISPUTE_MUTATION = `
+  mutation ResolveDispute($escrowId: String!, $refundBuyer: Boolean!) {
+    resolveDispute(escrowId: $escrowId, refundBuyer: $refundBuyer) {
+      id
+      status
     }
   }
 `;

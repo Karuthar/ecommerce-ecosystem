@@ -77,6 +77,9 @@ export class OrderType {
   @Field()
   orderType: string;
 
+  @Field({ nullable: true })
+  errandType?: string;
+
   @Field(() => Float)
   totalAmount: number;
 
@@ -100,6 +103,12 @@ export class OrderType {
 
   @Field({ nullable: true })
   notes?: string;
+
+  @Field({ nullable: true })
+  pickupAddress?: string;
+
+  @Field({ nullable: true })
+  destinationAddress?: string;
 
   @Field()
   isPaid: boolean;

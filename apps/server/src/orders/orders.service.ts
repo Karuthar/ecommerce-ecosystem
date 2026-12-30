@@ -101,12 +101,32 @@ export class OrdersService {
     isPeak: boolean = false,
     shippingAddress?: any,
     notes?: string,
+    errandType: string = 'SHOPPING',
+    pickupAddress?: string,
+    destinationAddress?: string,
   ) {
-    if (!errandDescription || errandDescription.trim().length === 0) {
-      throw new BadRequestException('Errand description is required');
+    if (!errandDescription || errandDescription.trim().length < 10) {
+      throw new BadRequestException('Description is required and must be at least 10 characters');
     }
-    if (estimatedGoodsAmount <= 0) {
-      throw new BadRequestException('Estimated goods amount must be greater than 0');
+    if (estimatedGoodsAmount < 0) {
+      throw new BadRequestException('Goods amount cannot be negative');
+    }
+    const type = (errandType || 'SHOPPING').toUpperCase();
+    if (!['PICKUP', 'DELIVERY', 'SHOPPING', 'OTHER'].includes(type)) {
+      throw new BadRequestException('Invalid errand type');
+    }
+    if (type === 'SHOPPING' && estimatedGoodsAmount <= 0) {
+      throw new BadRequestException('Shopping errands require an estimated goods amount');
+    }
+
+    // For non-shopping errands, pickup and destination addresses are required
+    if (type !== 'SHOPPING') {
+      if (!pickupAddress || pickupAddress.trim().length < 3) {
+        throw new BadRequestException('Pickup address is required for non-shopping errands');
+      }
+      if (!destinationAddress || destinationAddress.trim().length < 3) {
+        throw new BadRequestException('Destination address is required for non-shopping errands');
+      }
     }
 
     const category = this.pricing.chooseCategory(estimatedGoodsAmount, distanceKm);
@@ -136,6 +156,7 @@ export class OrdersService {
           userId,
           orderType: 'ERRAND',
           orderCategory: category,
+          errandType: type as any,
           totalAmount,
           goodsAmount: estimatedGoodsAmount,
           deliveryFee,
@@ -143,6 +164,8 @@ export class OrdersService {
           isPeak,
           platformFee,
           shippingAddress: shippingAddress || null,
+          pickupAddress: pickupAddress || null,
+          destinationAddress: destinationAddress || null,
           notes: notes || null,
           status: 'PENDING',
           items: {
@@ -215,6 +238,22 @@ export class OrdersService {
         data: { status: 'CANCELLED', cancelledAt: new Date() },
         include: { items: true },
       });
+    });
+  }
+
+  /** Seller: orders containing at least one of my products. */
+  async myProductOrders(sellerId: string) {
+    return this.prisma.order.findMany({
+      where: {
+        items: { some: { product: { sellerId } } },
+      },
+      include: {
+        items: { include: { product: true } },
+        escrow: true,
+        delivery: true,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
     });
   }
 }

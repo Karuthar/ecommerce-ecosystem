@@ -63,8 +63,7 @@
       }
     }
   ],
-  "nxCloudId": "6a99cdb2f68d7136aeed5881",
-  "analytics": true,
+  "analytics": false,
   "targetDefaults": {
     "test": {
       "dependsOn": ["^build"]

@@ -179,10 +179,6 @@ export class PricingService {
     };
   }
 
-  /**
-   * Errand quote (returns breakdown without creating an order).
-   * Estimated delivery time: 10 min/km + 15 min shopping + 5 min handoff.
-   */
   quoteErrand(goodsAmount: number, distanceKm: number, isPeak: boolean = false): ErrandQuote {
     const category = this.chooseCategory(goodsAmount, distanceKm);
     let deliveryFee: number;

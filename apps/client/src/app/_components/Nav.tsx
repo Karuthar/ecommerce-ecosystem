@@ -23,6 +23,7 @@ export default function Nav() {
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: '1rem',
+        flexWrap: 'wrap',
       }}
     >
       <Link href="/" style={{ color: 'white', textDecoration: 'none', fontWeight: 700, fontSize: '1.2rem' }}>
@@ -37,10 +38,10 @@ export default function Nav() {
             <Link href="/orders" style={{ color: 'white', textDecoration: 'none' }}>Orders</Link>
             <Link href="/errands" style={{ color: 'white', textDecoration: 'none' }}>Errands</Link>
             <Link href="/wallet" style={{ color: 'white', textDecoration: 'none' }}>Wallet</Link>
-            {user.role === 'DELIVERY_PARTNER' && (
+            {(user.role === 'DELIVERY_PARTNER' || user.role === 'ADMIN') && (
               <Link href="/rider" style={{ color: 'white', textDecoration: 'none' }}>Rider</Link>
             )}
-            {user.role === 'SELLER' && (
+            {(user.role === 'SELLER' || user.role === 'ADMIN') && (
               <Link href="/seller" style={{ color: 'white', textDecoration: 'none' }}>Seller</Link>
             )}
             {user.role === 'ADMIN' && (
@@ -48,54 +49,28 @@ export default function Nav() {
             )}
           </>
         )}
+        {!user && (
+          <Link href="/quick-shop" style={{ color: 'white', textDecoration: 'none' }}>Sell with us</Link>
+        )}
       </div>
 
       <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
         {user ? (
           <>
-            <span style={{ fontSize: '0.9rem', opacity: 0.85 }}>
-              {user.username} ({user.role})
-            </span>
+            <span style={{ fontSize: '0.9rem', opacity: 0.85 }}>{user.username} ({user.role})</span>
             <button
               onClick={handleLogout}
-              style={{
-                background: 'white',
-                color: '#667eea',
-                border: 'none',
-                padding: '0.4rem 0.9rem',
-                borderRadius: '0.25rem',
-                cursor: 'pointer',
-                fontWeight: 600,
-              }}
+              style={{ background: 'white', color: '#667eea', border: 'none', padding: '0.4rem 0.9rem', borderRadius: '0.25rem', cursor: 'pointer', fontWeight: 600 }}
             >
               Logout
             </button>
           </>
         ) : (
           <>
-            <Link
-              href="/login"
-              style={{
-                color: 'white',
-                textDecoration: 'none',
-                padding: '0.4rem 0.9rem',
-                border: '1px solid white',
-                borderRadius: '0.25rem',
-              }}
-            >
+            <Link href="/login" style={{ color: 'white', textDecoration: 'none', padding: '0.4rem 0.9rem', border: '1px solid white', borderRadius: '0.25rem' }}>
               Login
             </Link>
-            <Link
-              href="/register"
-              style={{
-                background: 'white',
-                color: '#667eea',
-                textDecoration: 'none',
-                padding: '0.4rem 0.9rem',
-                borderRadius: '0.25rem',
-                fontWeight: 600,
-              }}
-            >
+            <Link href="/register" style={{ background: 'white', color: '#667eea', textDecoration: 'none', padding: '0.4rem 0.9rem', borderRadius: '0.25rem', fontWeight: 600 }}>
               Register
             </Link>
           </>

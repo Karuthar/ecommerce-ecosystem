@@ -32,6 +32,9 @@ export class OrdersResolver {
     @Args('isPeak', { nullable: true, defaultValue: false }) isPeak?: boolean,
     @Args('shippingAddress', { nullable: true }) shippingAddress?: string,
     @Args('notes', { nullable: true }) notes?: string,
+    @Args('errandType', { nullable: true, defaultValue: 'SHOPPING' }) errandType?: string,
+    @Args('pickupAddress', { nullable: true }) pickupAddress?: string,
+    @Args('destinationAddress', { nullable: true }) destinationAddress?: string,
   ) {
     const address = shippingAddress ? JSON.parse(shippingAddress) : null;
     return this.ordersService.createErrandOrder(
@@ -42,6 +45,9 @@ export class OrdersResolver {
       isPeak ?? false,
       address,
       notes,
+      errandType || 'SHOPPING',
+      pickupAddress,
+      destinationAddress,
     );
   }
 
@@ -61,5 +67,11 @@ export class OrdersResolver {
   @UseGuards(GqlAuthGuard)
   async cancelOrder(@CurrentUser() user: any, @Args('id') id: string) {
     return this.ordersService.cancelOrder(id, user.id);
+  }
+
+  @Query(() => [OrderType])
+  @UseGuards(GqlAuthGuard)
+  async myProductOrders(@CurrentUser() user: any) {
+    return this.ordersService.myProductOrders(user.id);
   }
 }

@@ -59,6 +59,13 @@ enum ServiceCategory {
   MEDICAL_COURIER
 }
 
+enum ErrandType {
+  PICKUP
+  DELIVERY
+  SHOPPING
+  OTHER
+}
+
 enum RiderTier {
   STARTER
   UPGRADED_STAKED
@@ -134,33 +141,36 @@ model CartItem {
 }
 
 model Order {
-  id              String          @id @default(cuid())
-  orderNumber     String          @unique
-  userId          String
-  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  status          OrderStatus     @default(PENDING)
-  orderCategory   ServiceCategory @default(SHOPPING)
-  orderType       OrderType       @default(MARKETPLACE)
-  totalAmount     Float
-  goodsAmount     Float           @default(0)
-  deliveryFee     Float           @default(0)
-  distanceKm      Float           @default(0)
-  isPeak          Boolean         @default(false)
-  platformFee     Float           @default(0)
-  currency        String          @default("DEBIT")
-  shippingAddress Json?
-  notes           String?
-  isPaid          Boolean         @default(false)
-  isDelivered     Boolean         @default(false)
-  deliveredAt     DateTime?
-  completedAt     DateTime?
-  cancelledAt     DateTime?
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  id                 String          @id @default(cuid())
+  orderNumber        String          @unique
+  userId             String
+  user               User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status             OrderStatus     @default(PENDING)
+  orderCategory      ServiceCategory @default(SHOPPING)
+  orderType          OrderType       @default(MARKETPLACE)
+  errandType         ErrandType?
+  totalAmount        Float
+  goodsAmount        Float           @default(0)
+  deliveryFee        Float           @default(0)
+  distanceKm         Float           @default(0)
+  isPeak             Boolean         @default(false)
+  platformFee        Float           @default(0)
+  currency           String          @default("DEBIT")
+  shippingAddress    Json?
+  pickupAddress      String?
+  destinationAddress String?
+  notes              String?
+  isPaid             Boolean         @default(false)
+  isDelivered        Boolean         @default(false)
+  deliveredAt        DateTime?
+  completedAt        DateTime?
+  cancelledAt        DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
 
-  items           OrderItem[]
-  escrow          Escrow?
-  delivery        Delivery?
+  items              OrderItem[]
+  escrow             Escrow?
+  delivery           Delivery?
 
   @@index([userId])
   @@index([orderNumber])

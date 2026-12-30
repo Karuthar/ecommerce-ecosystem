@@ -1,25 +1,27 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class ProductsService {
   constructor(private prisma: PrismaService) {}
 
-  async create(
-    sellerId: string,
-    input: {
-      name: string;
-      description?: string;
-      price: number;
-      category: string;
-      subCategory?: string;
-      quantity: number;
-      imageUrls: string[];
-    },
-  ) {
+  async create(sellerId: string, input: any) {
+    if (!input.name) throw new BadRequestException('Name is required');
+    if (input.price == null || input.price <= 0) throw new BadRequestException('Price must be positive');
+    if (!input.category) throw new BadRequestException('Category is required');
+
     return this.prisma.product.create({
       data: {
-        ...input,
+        name: input.name,
+        description: input.description || null,
+        price: input.price,
+        currency: input.currency || 'DEBIT',
+        category: input.category,
+        subCategory: input.subCategory || null,
+        quantity: input.quantity ?? 0,
+        imageUrls: input.imageUrls || [],
+        isActive: input.isActive ?? true,
+        isDigital: input.isDigital ?? false,
         sellerId,
       },
     });
@@ -27,85 +29,54 @@ export class ProductsService {
 
   async findAll(filters?: { category?: string; search?: string }) {
     const where: any = { isActive: true };
-
-    if (filters?.category) {
-      where.category = filters.category;
-    }
-
+    if (filters?.category) where.category = filters.category;
     if (filters?.search) {
       where.OR = [
         { name: { contains: filters.search, mode: 'insensitive' } },
         { description: { contains: filters.search, mode: 'insensitive' } },
       ];
     }
-
     return this.prisma.product.findMany({
       where,
-      include: { seller: true },
       orderBy: { createdAt: 'desc' },
+      take: 100,
     });
   }
 
-  async findOne(id: string) {
-    const product = await this.prisma.product.findUnique({
-      where: { id },
-      include: { seller: true },
-    });
-
-    if (!product) {
-      throw new NotFoundException('Product not found');
-    }
-
-    return product;
-  }
-
-  async findBySeller(sellerId: string) {
+  async myProducts(sellerId: string) {
     return this.prisma.product.findMany({
       where: { sellerId },
       orderBy: { createdAt: 'desc' },
     });
   }
 
-  async update(
-    id: string,
-    userId: string,
-    input: {
-      name?: string;
-      description?: string;
-      price?: number;
-      category?: string;
-      quantity?: number;
-      imageUrls?: string[];
-      isActive?: boolean;
-    },
-  ) {
+  async findOne(id: string) {
     const product = await this.prisma.product.findUnique({ where: { id } });
+    if (!product) throw new NotFoundException('Product not found');
+    return product;
+  }
 
-    if (!product) {
-      throw new NotFoundException('Product not found');
-    }
-
-    if (product.sellerId !== userId) {
-      throw new ForbiddenException('You can only update your own products');
-    }
-
+  async update(id: string, sellerId: string, input: any) {
+    const product = await this.findOne(id);
+    if (product.sellerId !== sellerId) throw new BadRequestException('Not your product');
     return this.prisma.product.update({
       where: { id },
-      data: input,
+      data: {
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.description !== undefined ? { description: input.description } : {}),
+        ...(input.price !== undefined ? { price: input.price } : {}),
+        ...(input.category !== undefined ? { category: input.category } : {}),
+        ...(input.subCategory !== undefined ? { subCategory: input.subCategory } : {}),
+        ...(input.quantity !== undefined ? { quantity: input.quantity } : {}),
+        ...(input.imageUrls !== undefined ? { imageUrls: input.imageUrls } : {}),
+        ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+      },
     });
   }
 
-  async remove(id: string, userId: string) {
-    const product = await this.prisma.product.findUnique({ where: { id } });
-
-    if (!product) {
-      throw new NotFoundException('Product not found');
-    }
-
-    if (product.sellerId !== userId) {
-      throw new ForbiddenException('You can only delete your own products');
-    }
-
+  async remove(id: string, sellerId: string) {
+    const product = await this.findOne(id);
+    if (product.sellerId !== sellerId) throw new BadRequestException('Not your product');
     return this.prisma.product.delete({ where: { id } });
   }
 }

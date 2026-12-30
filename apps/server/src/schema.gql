@@ -91,6 +91,7 @@ type OrderType {
   status: String!
   orderCategory: String!
   orderType: String!
+  errandType: String
   totalAmount: Float!
   goodsAmount: Float!
   deliveryFee: Float!
@@ -99,6 +100,8 @@ type OrderType {
   platformFee: Float!
   currency: String!
   notes: String
+  pickupAddress: String
+  destinationAddress: String
   isPaid: Boolean!
   isDelivered: Boolean!
   deliveredAt: DateTime
@@ -273,11 +276,12 @@ type Query {
   hello: String!
   me: UserType!
   products(category: String, search: String): [ProductType!]!
-  product(id: String!): ProductType!
   myProducts: [ProductType!]!
+  product(id: String!): ProductType!
   myCart: CartType!
   myOrders: [OrderType!]!
   order(id: String!): OrderType!
+  myProductOrders: [OrderType!]!
   quoteErrand(goodsAmount: Float!, distanceKm: Float! = 0, isPeak: Boolean! = false): ErrandQuoteType!
   myWallet: WalletType!
   myTransactions: [TransactionType!]!
@@ -302,7 +306,7 @@ type Mutation {
   removeFromCart(itemId: String!): CartType!
   clearCart: CartType!
   checkout(shippingAddress: String, notes: String, distanceKm: Float = 0, isPeak: Boolean = false): OrderType!
-  createErrandOrder(errandDescription: String!, estimatedGoodsAmount: Float!, distanceKm: Float = 0, isPeak: Boolean = false, shippingAddress: String, notes: String): OrderType!
+  createErrandOrder(errandDescription: String!, estimatedGoodsAmount: Float!, distanceKm: Float = 0, isPeak: Boolean = false, shippingAddress: String, notes: String, errandType: String = "SHOPPING", pickupAddress: String, destinationAddress: String): OrderType!
   cancelOrder(id: String!): OrderType!
   fundWallet(amount: Float!, description: String): WalletType!
   redeemVoucher(amount: Float!, referenceId: String): WalletType!
